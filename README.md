@@ -125,25 +125,6 @@ for, not to whatever the body became later.
 
 ## API
 
-| API                                                                                     | Purpose                                                    |
-|-----------------------------------------------------------------------------------------|------------------------------------------------------------|
-| New<Command>PDU(commandStatus, sequenceNumber uint32, body <Command>Body) *<Command>PDU | Build a PDU and its frame length.                          |
-| PDU.Header Header                                                                       | Access the PDU header.                                     |
-| PDU.Body <Command>Body                                                                  | Access the concrete PDU body.                              |
-| NewEncoder(v Version) *Encoder                                                          | Create an encoder for V34 or V50.                          |
-| Encoder.Encode<Command>(dst []byte, pdu *<Command>PDU) error                            | Write a PDU frame into a caller-owned buffer.              |
-| Encoder.EncodeHeader(dst []byte, header Header)                                         | Write the header into a caller-owned buffer.               |
-| NewDecoder(v Version) *Decoder                                                          | Create a decoder for V34 or V50.                           |
-| Decoder.DecodeHeader(dst *Header, src []byte) error                                     | Read the first 16 bytes into dst.                          |
-| Decoder.Decode<Command>(dst *<Command>PDU, header Header, src []byte) error             | Decode a frame into a concrete PDU.                        |
-| Header.CommandLength uint32                                                             | Read the encoded frame size.                               |
-| Header.CommandID uint32                                                                 | Read the command identifier.                               |
-| Header.CommandStatus uint32                                                             | Read the command status code.                              |
-| Header.SequenceNumber uint32                                                            | Read the sequence number.                                  |
-| Header.IsErrorResponse() bool                                                           | Report a response PDU with a non-zero status.              |
-| Version.SupportsCommand(commandID uint32) bool                                          | Report whether the version implements the command.         |
-| Version.Uint8() uint8                                                                   | Read the version as the one-octet interface_version value. |
-
 For incoming traffic, read the header to learn `CommandLength`, collect exactly that many bytes and dispatch on
 `Header.CommandID` in a switch. Each case calls the matching `Decode<Command>` with a reused `*<Command>PDU`, the
 header and the frame. PDUs are the pooling unit: a pooled PDU with enough TLV and address capacity adds no allocation;
