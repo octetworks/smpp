@@ -1,3 +1,11 @@
+0. Before writing, refactoring, or reviewing any code, it is strictly required to first check the exact language and
+   toolchain version declared by the project (the `go` directive in `go.mod` for Go, or the equivalent for another
+   language), and then carefully research which capabilities that specific version actually has. Decisions and
+   statements about what the language can or cannot express must be based on the documentation, release notes, or
+   specification of that version, not on memory of older versions. If a feature is suspected to be unavailable, verify
+   it against the installed toolchain (for example with a throwaway compile) before ruling out a design. Do not claim
+   that something is impossible without such a check.
+
 1. It is forbidden to create unnecessary functions and methods. If a method is used only once, it is not needed. Example
    of what not to do:
 
