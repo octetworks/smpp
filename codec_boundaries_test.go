@@ -3,7 +3,6 @@ package smpp
 import (
 	"bytes"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"testing"
 
@@ -98,32 +97,6 @@ func TestDecodeUnsuccessfulList(t *testing.T) {
 			require.Equal(t, entries[i], body.UnsuccessSmes[i])
 		}
 		require.Equal(t, wire, encodeFrame(t, V34, header, decodedBody))
-	}
-}
-
-func TestCodecIndependentWireExamples(t *testing.T) {
-	tests := []struct {
-		name, hex string
-		source    any
-	}{
-		{"bind_receiver", "0000001b0000000100000000000000016964007077000034010100",
-			NewBindReceiverPDU(EsmeROK, 1, BindReceiverBody{SystemID: "id", Password: "pw", InterfaceVersion: 0x34, AddrTon: 1, AddrNpi: 1})},
-		{"submit_multi_resp", "0000001c800000210000000000000007696400010102310001020304",
-			NewSubmitMultiRespPDU(EsmeROK, 7, SubmitMultiRespBody{MessageID: "id", NoUnsuccess: 1, UnsuccessSmes: []UnsuccessSme{{DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "1", ErrorStatusCode: 0x01020304}}})},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			wire, err := hex.DecodeString(tt.hex)
-			require.NoError(t, err)
-			encoded := make([]byte, int(testPDUHeader(tt.source).CommandLength))
-			err = encodeTestPDU(t, NewEncoder(V34), encoded, tt.source)
-			require.NoError(t, err)
-			require.Equal(t, wire, encoded)
-			header, body, err := decodeFrame(t, NewDecoder(V34), wire)
-			require.NoError(t, err)
-			require.Equal(t, testPDUHeader(tt.source), header)
-			require.Equal(t, testPDUBody(tt.source), body)
-		})
 	}
 }
 

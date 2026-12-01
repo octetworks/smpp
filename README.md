@@ -183,9 +183,10 @@ bytes and lengths that fit the wire format. Character encoding and message segme
 ## Tests
 
 The [codec round-trip suite](codec_e2e_test.go) covers all 33 PDU types across supported versions, populated bodies,
-TLVs and error responses, including error responses that carry vendor TLVs. Additional tests exercise fixed wire
-examples, truncated frames for every PDU type, malformed TLVs and borrowed storage, and check that a reused PDU clears
-TLV and address-list slots beyond the decoded count while decoding without allocations.
+TLVs and error responses, including error responses that carry vendor TLVs. Independent [wire fixtures](codec_wire_test.go)
+for every PDU type pin exact bytes, command length, decoded fields and TLVs. Additional tests exercise truncated frames,
+malformed TLVs and borrowed storage, and check that a reused PDU clears TLV and address-list slots beyond the decoded
+count while decoding without allocations.
 
 ```sh
 go test ./...
