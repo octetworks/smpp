@@ -94,9 +94,16 @@ func (d *Decoder) init(header Header, src []byte) ([]byte, error) {
 	return src[HeaderLength:header.CommandLength], nil
 }
 
+// reset truncates the list and clears its entries so they no longer reference
+// the previous packet, keeping the backing array for reuse.
+func (p OptionalParameters) reset() OptionalParameters {
+	clear(p)
+	return p[:0]
+}
+
 // decodeOptionalParameters decodes optional parameters from data into params.
 func (d *Decoder) decodeOptionalParameters(params *OptionalParameters, data []byte) error {
-	*params = (*params)[:0]
+	*params = params.reset()
 
 	for len(data) != 0 {
 		tag, err := d.uint16(&data)
@@ -174,7 +181,7 @@ func (d *Decoder) DecodeBindReceiver(dst *BindReceiverPDU, header Header, src []
 	}
 
 	dst.Body = BindReceiverBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
 		return err
@@ -215,7 +222,7 @@ func (d *Decoder) DecodeBindReceiverResp(dst *BindReceiverRespPDU, header Header
 	}
 
 	dst.Body = BindReceiverRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
@@ -240,7 +247,7 @@ func (d *Decoder) DecodeBindTransmitter(dst *BindTransmitterPDU, header Header, 
 	}
 
 	dst.Body = BindTransmitterBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
 		return err
@@ -281,7 +288,7 @@ func (d *Decoder) DecodeBindTransmitterResp(dst *BindTransmitterRespPDU, header 
 	}
 
 	dst.Body = BindTransmitterRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
@@ -306,7 +313,7 @@ func (d *Decoder) DecodeQuerySm(dst *QuerySmPDU, header Header, src []byte) erro
 	}
 
 	dst.Body = QuerySmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
 		return err
@@ -338,7 +345,7 @@ func (d *Decoder) DecodeQuerySmResp(dst *QuerySmRespPDU, header Header, src []by
 	}
 
 	dst.Body = QuerySmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -372,7 +379,7 @@ func (d *Decoder) DecodeSubmitSm(dst *SubmitSmPDU, header Header, src []byte) er
 	}
 
 	dst.Body = SubmitSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err
@@ -446,7 +453,7 @@ func (d *Decoder) DecodeSubmitSmResp(dst *SubmitSmRespPDU, header Header, src []
 	}
 
 	dst.Body = SubmitSmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -471,7 +478,7 @@ func (d *Decoder) DecodeDeliverSm(dst *DeliverSmPDU, header Header, src []byte) 
 	}
 
 	dst.Body = DeliverSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err
@@ -545,7 +552,7 @@ func (d *Decoder) DecodeDeliverSmResp(dst *DeliverSmRespPDU, header Header, src 
 	}
 
 	dst.Body = DeliverSmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -602,7 +609,7 @@ func (d *Decoder) DecodeReplaceSm(dst *ReplaceSmPDU, header Header, src []byte) 
 	}
 
 	dst.Body = ReplaceSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
 		return err
@@ -668,7 +675,7 @@ func (d *Decoder) DecodeCancelSm(dst *CancelSmPDU, header Header, src []byte) er
 	}
 
 	dst.Body = CancelSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err
@@ -728,7 +735,7 @@ func (d *Decoder) DecodeBindTransceiver(dst *BindTransceiverPDU, header Header, 
 	}
 
 	dst.Body = BindTransceiverBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
 		return err
@@ -769,7 +776,7 @@ func (d *Decoder) DecodeBindTransceiverResp(dst *BindTransceiverRespPDU, header 
 	}
 
 	dst.Body = BindTransceiverRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
@@ -794,7 +801,7 @@ func (d *Decoder) DecodeOutbind(dst *OutbindPDU, header Header, src []byte) erro
 	}
 
 	dst.Body = OutbindBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.SystemID, err = d.cstring(&data, 16, false); err != nil {
 		return err
@@ -852,7 +859,7 @@ func (d *Decoder) DecodeSubmitMulti(dst *SubmitMultiPDU, header Header, src []by
 	}
 
 	dst.Body = SubmitMultiBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 		DestAddresses:      dst.Body.DestAddresses[:0],
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
@@ -951,7 +958,7 @@ func (d *Decoder) DecodeSubmitMultiResp(dst *SubmitMultiRespPDU, header Header, 
 	}
 
 	dst.Body = SubmitMultiRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 		UnsuccessSmes:      dst.Body.UnsuccessSmes[:0],
 	}
 	if !header.IsErrorResponse() {
@@ -1000,7 +1007,7 @@ func (d *Decoder) DecodeAlertNotification(dst *AlertNotificationPDU, header Head
 	}
 
 	dst.Body = AlertNotificationBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.SourceAddrTon, err = d.byte(&data); err != nil {
 		return err
@@ -1038,7 +1045,7 @@ func (d *Decoder) DecodeDataSm(dst *DataSmPDU, header Header, src []byte) error 
 	}
 
 	dst.Body = DataSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err
@@ -1088,7 +1095,7 @@ func (d *Decoder) DecodeDataSmResp(dst *DataSmRespPDU, header Header, src []byte
 	}
 
 	dst.Body = DataSmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -1113,7 +1120,7 @@ func (d *Decoder) DecodeBroadcastSm(dst *BroadcastSmPDU, header Header, src []by
 	}
 
 	dst.Body = BroadcastSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err
@@ -1166,7 +1173,7 @@ func (d *Decoder) DecodeBroadcastSmResp(dst *BroadcastSmRespPDU, header Header, 
 	}
 
 	dst.Body = BroadcastSmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -1191,7 +1198,7 @@ func (d *Decoder) DecodeQueryBroadcastSm(dst *QueryBroadcastSmPDU, header Header
 	}
 
 	dst.Body = QueryBroadcastSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
 		return err
@@ -1223,7 +1230,7 @@ func (d *Decoder) DecodeQueryBroadcastSmResp(dst *QueryBroadcastSmRespPDU, heade
 	}
 
 	dst.Body = QueryBroadcastSmRespBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if !header.IsErrorResponse() {
 		if dst.Body.MessageID, err = d.cstring(&data, 65, false); err != nil {
@@ -1248,7 +1255,7 @@ func (d *Decoder) DecodeCancelBroadcastSm(dst *CancelBroadcastSmPDU, header Head
 	}
 
 	dst.Body = CancelBroadcastSmBody{
-		OptionalParameters: dst.Body.OptionalParameters[:0],
+		OptionalParameters: dst.Body.OptionalParameters.reset(),
 	}
 	if dst.Body.ServiceType, err = d.cstring(&data, 6, false); err != nil {
 		return err

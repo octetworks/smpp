@@ -646,6 +646,107 @@ func TestDecodeClearsReusedFields(t *testing.T) {
 	require.Empty(t, resp.Body.MessageID)
 }
 
+func TestDecodeClearsStaleTLVReferences(t *testing.T) {
+	decoder := NewDecoder(V34)
+	var decoded SubmitSmPDU
+
+	tlvs := func(count int) OptionalParameters {
+		params := make(OptionalParameters, count)
+		for i := range params {
+			params[i] = OptionalParameter{Tag: uint16(i) + 1, Value: []byte{byte(i)}}
+		}
+
+		return params
+	}
+	frame := func(params OptionalParameters) (Header, []byte) {
+		t.Helper()
+
+		source := NewSubmitSmPDU(EsmeROK, 1, SubmitSmBody{OptionalParameters: params})
+		wire := make([]byte, int(source.Header.CommandLength))
+		require.NoError(t, NewEncoder(V34).EncodeSubmitSm(wire, source))
+
+		var header Header
+		require.NoError(t, decoder.DecodeHeader(&header, wire))
+
+		return header, wire
+	}
+	decode := func(params OptionalParameters) {
+		t.Helper()
+
+		header, wire := frame(params)
+		require.NoError(t, decoder.DecodeSubmitSm(&decoded, header, wire))
+	}
+	requireUnusedCleared := func(length int) {
+		t.Helper()
+
+		params := decoded.Body.OptionalParameters
+		require.Len(t, params, length)
+		for i, stale := range params[:cap(params)][length:] {
+			require.Zero(t, stale, "slot %d after %d TLVs", length+i, length)
+		}
+	}
+
+	decode(tlvs(3))
+	capacity := cap(decoded.Body.OptionalParameters)
+	requireUnusedCleared(3)
+
+	decode(tlvs(1))
+	require.Equal(t, capacity, cap(decoded.Body.OptionalParameters))
+	requireUnusedCleared(1)
+
+	decode(tlvs(0))
+	require.Equal(t, capacity, cap(decoded.Body.OptionalParameters))
+	requireUnusedCleared(0)
+
+	// A truncated TLV value fails after the earlier descriptors were filled.
+	decode(tlvs(3))
+	header, wire := frame(tlvs(1))
+	bad := wire[:len(wire)-1]
+	binary.BigEndian.PutUint32(bad[:4], uint32(len(bad)))
+	require.NoError(t, decoder.DecodeHeader(&header, bad))
+	require.ErrorIs(t, decoder.DecodeSubmitSm(&decoded, header, bad), io.ErrUnexpectedEOF)
+	requireUnusedCleared(0)
+
+	// A truncated mandatory field fails before the TLVs are decoded at all.
+	decode(tlvs(3))
+	header, wire = frame(nil)
+	short := make([]byte, HeaderLength+5)
+	copy(short, wire[:HeaderLength])
+	binary.BigEndian.PutUint32(short[:4], uint32(len(short)))
+	require.NoError(t, decoder.DecodeHeader(&header, short))
+	require.ErrorIs(t, decoder.DecodeSubmitSm(&decoded, header, short), io.ErrUnexpectedEOF)
+	requireUnusedCleared(0)
+}
+
+func TestDecodeReusedPDUAllocations(t *testing.T) {
+	decoder := NewDecoder(V34)
+	body := SubmitSmBody{
+		SourceAddr:      "12345",
+		DestinationAddr: "79991234567",
+		ShortMessage:    []byte("hello"),
+		OptionalParameters: OptionalParameters{
+			{Tag: MessagePayloadTLV, Value: []byte{0xaa, 0xbb}},
+			{Tag: 0x7ffe, Value: []byte{0xcc}},
+		},
+	}
+	source := NewSubmitSmPDU(EsmeROK, 1, body)
+	wire := make([]byte, int(source.Header.CommandLength))
+	require.NoError(t, NewEncoder(V34).EncodeSubmitSm(wire, source))
+
+	var header Header
+	require.NoError(t, decoder.DecodeHeader(&header, wire))
+
+	var decoded SubmitSmPDU
+	require.NoError(t, decoder.DecodeSubmitSm(&decoded, header, wire))
+
+	var err error
+	allocs := testing.AllocsPerRun(100, func() {
+		err = decoder.DecodeSubmitSm(&decoded, header, wire)
+	})
+	require.NoError(t, err)
+	require.Equal(t, float64(0), allocs)
+}
+
 func TestDecodeMalformedBody(t *testing.T) {
 	tests := []struct {
 		CommandID uint32

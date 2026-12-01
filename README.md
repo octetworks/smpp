@@ -146,8 +146,13 @@ Zero-copy decoding makes the input buffer part of the decoded body's lifetime.
    overlap borrowed input fields.
 4. Return an encoded buffer to its pool only after the writer has finished using it, including any asynchronous send.
 
-A pooled PDU does not need a manual reset before `Decode<Command>`: every decoded field is overwritten and the optional
-parameter list is truncated.
+A pooled PDU does not need a manual reset before `Decode<Command>`: every decoded field is overwritten, and the optional
+parameter list is truncated with its entries cleared, so slots beyond the decoded count never reference an earlier
+packet. The backing array is kept for reuse.
+
+The PDU still borrows the packet it was just decoded from. While a decoded PDU sits in a pool, it keeps that packet
+alive, so either keep the input buffer alive for as long as the PDU is pooled, or zero the PDU before returning it
+(for example `*pdu = smpp.SubmitSmPDU{}`) so the borrowed references are released.
 
 Codec instances hold no per-packet state and can be shared between goroutines when their command maps remain unchanged.
 Each concurrent operation needs its own mutable PDU and output storage.
