@@ -23,10 +23,10 @@ of nine runs.
 
 | Operation                                     | ns/op     | B/op    | allocs/op |
 |-----------------------------------------------|-----------|---------|-----------|
-| Encode `submit_sm` into a reused buffer       | **22.19** | **0**   | **0**     |
-| Encode a header                               | **0.862** | **0**   | **0**     |
-| Decode `submit_sm` into a reused PDU          | **50.68** | **0**   | **0**     |
-| Decode `submit_sm` with a fresh PDU per frame | **85.54** | **208** | **2**     |
+| Encode `submit_sm` into a reused buffer       | **22.48** | **0**   | **0**     |
+| Encode a header                               | **0.680** | **0**   | **0**     |
+| Decode `submit_sm` into a reused PDU          | **51.11** | **0**   | **0**     |
+| Decode `submit_sm` with a fresh PDU per frame | **86.62** | **208** | **2**     |
 
 The fixture is a **195-byte PDU**: a 140-byte short message, source and destination addresses, and one TLV with a
 two-byte value. The encoder and decode buffers are preallocated outside the measured loop. The reused-PDU decode row
@@ -109,13 +109,14 @@ func main() {
 ```
 
 Constructors follow `New<Command>PDU(commandStatus, sequenceNumber, body)`. They initialize the command ID
-automatically, compute the frame length and store the body by value. Slice contents are shared, as with ordinary Go
-struct assignment.
+automatically, compute the frame length and store the body as given by value. Body fields are never rewritten: the
+derived wire fields (`sm_length`, `number_of_dests`, `no_unsuccess`) are written by `Encode<Command>` from the slices.
+Slice contents are shared, as with ordinary Go struct assignment.
 
 Use `EsmeROK` for requests and successful responses. For a reply, pass the original request's sequence number.
 `Header.CommandLength` holds the complete encoded size, including the header and TLVs, without encoding.
-Constructed error responses have a length of 16 bytes. Header fields are exported and can be read directly:
-`CommandLength`, `CommandID`, `CommandStatus` and `SequenceNumber`.
+Error responses omit the mandatory body fields, so their length covers the header and any TLVs. Header fields are
+exported and can be read directly: `CommandLength`, `CommandID`, `CommandStatus` and `SequenceNumber`.
 
 `Header.CommandLength` is set by a PDU constructor and filled from the received frame by `DecodeHeader`.
 `Encode<Command>` writes it into the frame as is and never recomputes it, so the body must be final at that point.
@@ -153,8 +154,10 @@ Each concurrent operation needs its own mutable PDU and output storage.
 
 ## Wire behavior
 
-- Responses with a nonzero command status are encoded as a **16-byte header**. For such frames the decoder skips the
-  mandatory body fields but still decodes optional parameters (TLVs), which may carry the error details.
+- Responses with a nonzero command status carry no mandatory body fields: the decoder skips them and the encoder
+  omits them. Optional parameters (TLVs) are still decoded, counted in `command_length` and written, because operator
+  SMSCs attach vendor-specific diagnostics to error responses even where the specification defines no body. An error
+  response without TLVs is therefore encoded as a **16-byte header**.
 - TLV order, duplicate tags and unknown tag values are preserved. The encoder derives the wire length from `len(Value)`;
   the decoder populates `OptionalParameter.Length` from the packet.
 - `sm_length` is decoded into `SmLength`; `Encode<Command>` derives it from `len(ShortMessage)`.
@@ -174,18 +177,20 @@ bytes and lengths that fit the wire format. Character encoding and message segme
 ## Tests
 
 The [codec round-trip suite](codec_e2e_test.go) covers all 33 PDU types across supported versions, populated bodies,
-TLVs and error responses. Additional tests exercise fixed wire examples, truncated frames for every PDU type,
-malformed TLVs and borrowed storage.
+TLVs and error responses, including error responses that carry vendor TLVs. Additional tests exercise fixed wire
+examples, truncated frames for every PDU type, malformed TLVs and borrowed storage.
 
 ```sh
 go test ./...
 go vet ./...
 go test -race ./...
 go test -gcflags=all=-d=checkptr=2 ./...
-go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=30s ./...
+SMPP_FUZZ=1 go test -run '^$' -fuzz '^FuzzDecode$' -fuzztime=30s ./...
 ```
 
 These checks exercise the codec locally. Interoperability testing against a live SMSC is still separate work.
+
+`FuzzDecode` is skipped unless `SMPP_FUZZ` is set, so ordinary test runs do not replay its seed corpus.
 
 ## License
 
