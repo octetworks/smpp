@@ -93,10 +93,6 @@ func (e *Encoder) EncodeGenericNack(dst []byte, pdu *GenericNackPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
-	}
-
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
 	return nil
@@ -129,11 +125,9 @@ func (e *Encoder) EncodeBindReceiverResp(dst []byte, pdu *BindReceiverRespPDU) e
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.SystemID)
 	}
-
-	dst = e.putString(dst, pdu.Body.SystemID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -167,11 +161,9 @@ func (e *Encoder) EncodeBindTransmitterResp(dst []byte, pdu *BindTransmitterResp
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.SystemID)
 	}
-
-	dst = e.putString(dst, pdu.Body.SystemID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -202,14 +194,12 @@ func (e *Encoder) EncodeQuerySmResp(dst []byte, pdu *QuerySmRespPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
+		dst = e.putString(dst, pdu.Body.FinalDate)
+		dst = e.putByte(dst, pdu.Body.MessageState)
+		dst = e.putByte(dst, pdu.Body.ErrorCode)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
-	dst = e.putString(dst, pdu.Body.FinalDate)
-	dst = e.putByte(dst, pdu.Body.MessageState)
-	dst = e.putByte(dst, pdu.Body.ErrorCode)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -254,11 +244,9 @@ func (e *Encoder) EncodeSubmitSmResp(dst []byte, pdu *SubmitSmRespPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -303,11 +291,9 @@ func (e *Encoder) EncodeDeliverSmResp(dst []byte, pdu *DeliverSmRespPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -331,10 +317,6 @@ func (e *Encoder) EncodeUnbindResp(dst []byte, pdu *UnbindRespPDU) error {
 	dst, err := e.init(dst, pdu.Header)
 	if err != nil {
 		return err
-	}
-
-	if pdu.Header.IsErrorResponse() {
-		return nil
 	}
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
@@ -372,10 +354,6 @@ func (e *Encoder) EncodeReplaceSmResp(dst []byte, pdu *ReplaceSmRespPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
-	}
-
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
 	return nil
@@ -407,10 +385,6 @@ func (e *Encoder) EncodeCancelSmResp(dst []byte, pdu *CancelSmRespPDU) error {
 	dst, err := e.init(dst, pdu.Header)
 	if err != nil {
 		return err
-	}
-
-	if pdu.Header.IsErrorResponse() {
-		return nil
 	}
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
@@ -445,11 +419,9 @@ func (e *Encoder) EncodeBindTransceiverResp(dst []byte, pdu *BindTransceiverResp
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.SystemID)
 	}
-
-	dst = e.putString(dst, pdu.Body.SystemID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -488,10 +460,6 @@ func (e *Encoder) EncodeEnquireLinkResp(dst []byte, pdu *EnquireLinkRespPDU) err
 	dst, err := e.init(dst, pdu.Header)
 	if err != nil {
 		return err
-	}
-
-	if pdu.Header.IsErrorResponse() {
-		return nil
 	}
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
@@ -551,18 +519,16 @@ func (e *Encoder) EncodeSubmitMultiResp(dst []byte, pdu *SubmitMultiRespPDU) err
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
-	}
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
+		dst = e.putByte(dst, uint8(len(pdu.Body.UnsuccessSmes)))
 
-	dst = e.putString(dst, pdu.Body.MessageID)
-	dst = e.putByte(dst, uint8(len(pdu.Body.UnsuccessSmes)))
-
-	for _, u := range pdu.Body.UnsuccessSmes {
-		dst = e.putByte(dst, u.DestAddrTon)
-		dst = e.putByte(dst, u.DestAddrNpi)
-		dst = e.putString(dst, u.DestinationAddr)
-		dst = e.putUint32(dst, u.ErrorStatusCode)
+		for _, u := range pdu.Body.UnsuccessSmes {
+			dst = e.putByte(dst, u.DestAddrTon)
+			dst = e.putByte(dst, u.DestAddrNpi)
+			dst = e.putString(dst, u.DestinationAddr)
+			dst = e.putUint32(dst, u.ErrorStatusCode)
+		}
 	}
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
@@ -619,11 +585,9 @@ func (e *Encoder) EncodeDataSmResp(dst []byte, pdu *DataSmRespPDU) error {
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -661,11 +625,9 @@ func (e *Encoder) EncodeBroadcastSmResp(dst []byte, pdu *BroadcastSmRespPDU) err
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -696,11 +658,9 @@ func (e *Encoder) EncodeQueryBroadcastSmResp(dst []byte, pdu *QueryBroadcastSmRe
 		return err
 	}
 
-	if pdu.Header.IsErrorResponse() {
-		return nil
+	if !pdu.Header.IsErrorResponse() {
+		dst = e.putString(dst, pdu.Body.MessageID)
 	}
-
-	dst = e.putString(dst, pdu.Body.MessageID)
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)
 
@@ -730,10 +690,6 @@ func (e *Encoder) EncodeCancelBroadcastSmResp(dst []byte, pdu *CancelBroadcastSm
 	dst, err := e.init(dst, pdu.Header)
 	if err != nil {
 		return err
-	}
-
-	if pdu.Header.IsErrorResponse() {
-		return nil
 	}
 
 	e.putOptionalParameters(dst, pdu.Body.OptionalParameters)

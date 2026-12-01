@@ -23,10 +23,35 @@ func TestPDUCommandLength(t *testing.T) {
 	response.Body.OptionalParameters = OptionalParameters{{Tag: AdditionalStatusInfoTextTLV, Value: []byte("ok\x00")}}
 	require.Equal(t, uint32(19), response.Header.CommandLength)
 
+	// Error responses omit mandatory fields. TLVs still count: operator SMSCs
+	// attach vendor-specific diagnostics there even though the specification
+	// defines no body for such responses.
 	errorResponse := NewSubmitSmRespPDU(EsmeRSysErr, 1, SubmitSmRespBody{MessageID: "id"})
 	require.Equal(t, uint32(HeaderLength), errorResponse.Header.CommandLength)
-	errorResponse.Body.OptionalParameters = OptionalParameters{{Tag: AdditionalStatusInfoTextTLV, Value: []byte("ok\x00")}}
-	require.Equal(t, uint32(HeaderLength), errorResponse.Header.CommandLength)
+
+	errorBody := SubmitSmRespBody{MessageID: "id"}
+	errorBody.OptionalParameters = OptionalParameters{{Tag: AdditionalStatusInfoTextTLV, Value: []byte("ok\x00")}}
+	errorResponse = NewSubmitSmRespPDU(EsmeRSysErr, 1, errorBody)
+	require.Equal(t, uint32(HeaderLength+7), errorResponse.Header.CommandLength)
+	errorResponse.Body.OptionalParameters = nil
+	require.Equal(t, uint32(HeaderLength+7), errorResponse.Header.CommandLength)
+}
+
+func TestPDUConstructorStoresBody(t *testing.T) {
+	submit := SubmitSmBody{ShortMessage: []byte("hi"), SmLength: 42}
+	require.Equal(t, submit, NewSubmitSmPDU(EsmeROK, 1, submit).Body)
+
+	deliver := DeliverSmBody{ShortMessage: []byte("hi"), SmLength: 42}
+	require.Equal(t, deliver, NewDeliverSmPDU(EsmeROK, 1, deliver).Body)
+
+	replace := ReplaceSmBody{ShortMessage: []byte("hi"), SmLength: 42}
+	require.Equal(t, replace, NewReplaceSmPDU(EsmeROK, 1, replace).Body)
+
+	multi := SubmitMultiBody{ShortMessage: []byte("hi"), NumberOfDests: 42, SmLength: 43}
+	require.Equal(t, multi, NewSubmitMultiPDU(EsmeROK, 1, multi).Body)
+
+	multiResp := SubmitMultiRespBody{NoUnsuccess: 42}
+	require.Equal(t, multiResp, NewSubmitMultiRespPDU(EsmeROK, 1, multiResp).Body)
 }
 
 func TestHeaderIsErrorResponse(t *testing.T) {

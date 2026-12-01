@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -104,6 +105,110 @@ func TestEncodeQuerySmWithTLV(t *testing.T) {
 		require.NoError(t, encoder.EncodeQuerySm(got, pdu))
 		require.Equal(t, want, got)
 	}
+}
+
+func TestEncodeErrorResponseWithTLVs(t *testing.T) {
+	params := OptionalParameters{
+		{Tag: 0x7ffe, Value: []byte{}},
+		{Tag: AdditionalStatusInfoTextTLV, Value: []byte("err")},
+		{Tag: 0x7ffe, Value: []byte{0xaa}},
+	}
+	tlvBytes, err := hex.DecodeString("7ffe0000001d00036572727ffe0001aa")
+	require.NoError(t, err)
+	tests := []struct {
+		name string
+		pdu  any
+	}{
+		{"generic_nack", NewGenericNackPDU(EsmeRSysErr, 42, GenericNackBody{OptionalParameters: params})},
+		{"bind_receiver_resp", NewBindReceiverRespPDU(EsmeRSysErr, 42, BindReceiverRespBody{SystemID: "ignored", OptionalParameters: params})},
+		{"bind_transmitter_resp", NewBindTransmitterRespPDU(EsmeRSysErr, 42, BindTransmitterRespBody{SystemID: "ignored", OptionalParameters: params})},
+		{"bind_transceiver_resp", NewBindTransceiverRespPDU(EsmeRSysErr, 42, BindTransceiverRespBody{SystemID: "ignored", OptionalParameters: params})},
+		{"query_sm_resp", NewQuerySmRespPDU(EsmeRSysErr, 42, QuerySmRespBody{
+			MessageID: "ignored", FinalDate: "261129120000000+", MessageState: 1, ErrorCode: 2,
+			OptionalParameters: params,
+		})},
+		{"submit_sm_resp", NewSubmitSmRespPDU(EsmeRSysErr, 42, SubmitSmRespBody{MessageID: "ignored", OptionalParameters: params})},
+		{"deliver_sm_resp", NewDeliverSmRespPDU(EsmeRSysErr, 42, DeliverSmRespBody{MessageID: "ignored", OptionalParameters: params})},
+		{"unbind_resp", NewUnbindRespPDU(EsmeRSysErr, 42, UnbindRespBody{OptionalParameters: params})},
+		{"replace_sm_resp", NewReplaceSmRespPDU(EsmeRSysErr, 42, ReplaceSmRespBody{OptionalParameters: params})},
+		{"cancel_sm_resp", NewCancelSmRespPDU(EsmeRSysErr, 42, CancelSmRespBody{OptionalParameters: params})},
+		{"enquire_link_resp", NewEnquireLinkRespPDU(EsmeRSysErr, 42, EnquireLinkRespBody{OptionalParameters: params})},
+		{"submit_multi_resp", NewSubmitMultiRespPDU(EsmeRSysErr, 42, SubmitMultiRespBody{
+			MessageID:          "ignored",
+			UnsuccessSmes:      []UnsuccessSme{{DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "1", ErrorStatusCode: 3}},
+			OptionalParameters: params,
+		})},
+		{"data_sm_resp", NewDataSmRespPDU(EsmeRSysErr, 42, DataSmRespBody{MessageID: "ignored", OptionalParameters: params})},
+		{"broadcast_sm_resp", NewBroadcastSmRespPDU(EsmeRSysErr, 42, BroadcastSmRespBody{MessageID: "ignored", OptionalParameters: params})},
+		{"query_broadcast_sm_resp", NewQueryBroadcastSmRespPDU(EsmeRSysErr, 42, QueryBroadcastSmRespBody{MessageID: "ignored", OptionalParameters: params})},
+		{"cancel_broadcast_sm_resp", NewCancelBroadcastSmRespPDU(EsmeRSysErr, 42, CancelBroadcastSmRespBody{OptionalParameters: params})},
+	}
+	decodedParams := OptionalParameters{
+		{Tag: 0x7ffe, Value: []byte{}},
+		{Tag: AdditionalStatusInfoTextTLV, Length: 3, Value: []byte("err")},
+		{Tag: 0x7ffe, Length: 1, Value: []byte{0xaa}},
+	}
+	for _, version := range []Version{V34, V50} {
+		t.Run(fmt.Sprintf("v%x", version), func(t *testing.T) {
+			encoder := NewEncoder(version)
+			decoder := NewDecoder(version)
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					header := testPDUHeader(tt.pdu)
+					if !version.SupportsCommand(header.CommandID) {
+						wire := make([]byte, header.CommandLength)
+						require.ErrorIs(t, encodeTestPDU(t, encoder, wire, tt.pdu), ErrUnsupportedVersion)
+						return
+					}
+					require.Equal(t, EsmeRSysErr, header.CommandStatus)
+					require.Equal(t, uint32(HeaderLength+len(tlvBytes)), header.CommandLength)
+
+					wire := make([]byte, int(header.CommandLength))
+					require.NoError(t, encodeTestPDU(t, encoder, wire, tt.pdu))
+					require.Equal(t, uint32(len(wire)), binary.BigEndian.Uint32(wire[:4]))
+					require.Equal(t, tlvBytes, wire[HeaderLength:],
+						"mandatory response fields must be omitted and TLVs preserved")
+
+					decodedHeader, decodedBody, err := decodeFrame(t, decoder, wire)
+					require.NoError(t, err)
+					require.Equal(t, header, decodedHeader)
+					require.Equal(t, decodedParams, *testOptionalParameters(decodedBody))
+					require.Equal(t, wire, encodeFrame(t, version, decodedHeader, decodedBody))
+				})
+			}
+		})
+	}
+}
+
+func TestEncodeErrorResponseGolden(t *testing.T) {
+	want, err := hex.DecodeString("0000001780000004000000080000002a001d0003657272")
+	require.NoError(t, err)
+
+	body := SubmitSmRespBody{MessageID: "ignored"}
+	body.OptionalParameters = OptionalParameters{{Tag: AdditionalStatusInfoTextTLV, Value: []byte("err")}}
+	pdu := NewSubmitSmRespPDU(EsmeRSysErr, 42, body)
+	require.Equal(t, uint32(len(want)), pdu.Header.CommandLength)
+
+	encoder := NewEncoder(V34)
+	buf := bytes.Repeat([]byte{0xff}, 64)
+	for range 2 {
+		require.NoError(t, encoder.EncodeSubmitSmResp(buf[:pdu.Header.CommandLength], pdu))
+		require.Equal(t, want, buf[:pdu.Header.CommandLength])
+		require.Equal(t, bytes.Repeat([]byte{0xff}, 64-int(pdu.Header.CommandLength)), buf[pdu.Header.CommandLength:])
+	}
+
+	// A frame received from an operator SMSC re-encodes to the same bytes.
+	header, decoded, err := decodeFrame(t, NewDecoder(V34), want)
+	require.NoError(t, err)
+	require.Empty(t, decoded.(*SubmitSmRespBody).MessageID)
+	require.Equal(t, want, encodeFrame(t, V34, header, decoded))
+
+	// An error response without TLVs is still a header-only frame.
+	plain := NewSubmitSmRespPDU(EsmeRSysErr, 42, SubmitSmRespBody{MessageID: "ignored"})
+	require.Equal(t, uint32(HeaderLength), plain.Header.CommandLength)
+	frame := make([]byte, plain.Header.CommandLength)
+	require.NoError(t, encoder.EncodeSubmitSmResp(frame, plain))
+	require.Equal(t, []byte{0, 0, 0, 0x10, 0x80, 0, 0, 0x04, 0, 0, 0, 8, 0, 0, 0, 0x2a}, frame)
 }
 
 func TestEncodeSubmitMultiDestinations(t *testing.T) {

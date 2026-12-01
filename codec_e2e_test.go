@@ -66,6 +66,7 @@ func TestCodecRoundTrip(t *testing.T) {
 			ReplaceIfPresentFlag: 14,
 			DataCoding:           15,
 			SmDefaultMsgID:       16,
+			SmLength:             3,
 			ShortMessage:         []byte{0x00, 0x80, 0xff},
 		})},
 		{source: NewSubmitSmRespPDU(EsmeROK, 0x12345678, SubmitSmRespBody{
@@ -88,6 +89,7 @@ func TestCodecRoundTrip(t *testing.T) {
 			ReplaceIfPresentFlag: 14,
 			DataCoding:           15,
 			SmDefaultMsgID:       16,
+			SmLength:             3,
 			ShortMessage:         []byte{0x00, 0x80, 0xff},
 		})},
 		{source: NewDeliverSmRespPDU(EsmeROK, 0x12345678, DeliverSmRespBody{
@@ -104,6 +106,7 @@ func TestCodecRoundTrip(t *testing.T) {
 			ValidityPeriod:       "000001000000000R",
 			RegisteredDelivery:   7,
 			SmDefaultMsgID:       8,
+			SmLength:             3,
 			ShortMessage:         []byte{0x00, 0x80, 0xff},
 		})},
 		{source: NewReplaceSmRespPDU(EsmeROK, 0x12345678, ReplaceSmRespBody{})},
@@ -141,6 +144,7 @@ func TestCodecRoundTrip(t *testing.T) {
 			SourceAddrTon:        2,
 			SourceAddrNpi:        3,
 			SourceAddr:           "12345",
+			NumberOfDests:        2,
 			DestAddresses:        []DestAddress{{DestFlag: DestFlagSme, DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "79991234567"}, {DestFlag: DestFlagDistList, DlName: "list"}},
 			EsmClass:             6,
 			ProtocolID:           7,
@@ -151,10 +155,12 @@ func TestCodecRoundTrip(t *testing.T) {
 			ReplaceIfPresentFlag: 12,
 			DataCoding:           13,
 			SmDefaultMsgID:       14,
+			SmLength:             3,
 			ShortMessage:         []byte{0x00, 0x80, 0xff},
 		})},
 		{source: NewSubmitMultiRespPDU(EsmeROK, 0x12345678, SubmitMultiRespBody{
 			MessageID:     "msg-42",
+			NoUnsuccess:   1,
 			UnsuccessSmes: []UnsuccessSme{{DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "79991234567", ErrorStatusCode: 0x12345678}},
 		})},
 		{source: NewAlertNotificationPDU(EsmeROK, 0x12345678, AlertNotificationBody{
@@ -255,11 +261,15 @@ func TestCodecRoundTrip(t *testing.T) {
 					// An error response may still carry optional parameters.
 					failure = append(failure, 0x00, 0x1d, 0x00, 0x01, 0x01)
 					binary.BigEndian.PutUint32(failure[:4], uint32(len(failure)))
-					_, failureBody, err = decodeFrame(t, decoder, failure)
+					failureHeader, failureBody, err = decodeFrame(t, decoder, failure)
 					require.NoError(t, err)
+					require.Equal(t, uint32(len(failure)), failureHeader.CommandLength)
 					require.Equal(t,
 						OptionalParameters{{Tag: AdditionalStatusInfoTextTLV, Length: 1, Value: []byte{0x01}}},
 						*testOptionalParameters(failureBody))
+					// Operator SMSCs attach vendor TLVs to error responses:
+					// re-encoding must keep them and their length.
+					require.Equal(t, failure, encodeFrame(t, version, failureHeader, failureBody))
 				}
 			})
 		}

@@ -1,13 +1,5 @@
 package smpp
 
-func commandLength(header Header, bodyLen int) uint32 {
-	if header.IsErrorResponse() {
-		return HeaderLength
-	}
-
-	return uint32(HeaderLength + bodyLen)
-}
-
 func optionalParametersLen(params OptionalParameters) int {
 	n := 0
 
@@ -16,6 +8,14 @@ func optionalParametersLen(params OptionalParameters) int {
 	}
 
 	return n
+}
+
+func commandLength(header Header, bodyLen int, params OptionalParameters) uint32 {
+	if header.IsErrorResponse() {
+		bodyLen = 0
+	}
+
+	return uint32(HeaderLength + bodyLen + optionalParametersLen(params))
 }
 
 // NewGenericNackPDU returns a PDU with the given status, sequence number and body.
@@ -28,10 +28,8 @@ func NewGenericNackPDU(commandStatus, sequenceNumber uint32, body GenericNackBod
 		},
 		Body: body,
 	}
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
@@ -47,12 +45,15 @@ func NewBindReceiverPDU(commandStatus, sequenceNumber uint32, body BindReceiverB
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) +
-		len(body.Password) +
-		len(body.SystemType) +
-		len(body.AddressRange) + 7 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.SystemID) + 1 +
+		len(body.Password) + 1 +
+		len(body.SystemType) + 1 +
+		1 + // interface_version
+		1 + // addr_ton
+		1 + // addr_npi
+		len(body.AddressRange) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -68,9 +69,7 @@ func NewBindReceiverRespPDU(commandStatus, sequenceNumber uint32, body BindRecei
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.SystemID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -86,12 +85,15 @@ func NewBindTransmitterPDU(commandStatus, sequenceNumber uint32, body BindTransm
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) +
-		len(body.Password) +
-		len(body.SystemType) +
-		len(body.AddressRange) + 7 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.SystemID) + 1 +
+		len(body.Password) + 1 +
+		len(body.SystemType) + 1 +
+		1 + // interface_version
+		1 + // addr_ton
+		1 + // addr_npi
+		len(body.AddressRange) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -107,9 +109,7 @@ func NewBindTransmitterRespPDU(commandStatus, sequenceNumber uint32, body BindTr
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.SystemID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -125,10 +125,12 @@ func NewQuerySmPDU(commandStatus, sequenceNumber uint32, body QuerySmBody) *Quer
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) +
-		len(body.SourceAddr) + 4 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.MessageID) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -144,18 +146,18 @@ func NewQuerySmRespPDU(commandStatus, sequenceNumber uint32, body QuerySmRespBod
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) +
-		len(body.FinalDate) + 4 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.MessageID) + 1 +
+		len(body.FinalDate) + 1 +
+		1 + // message_state
+		1 // error_code
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
 
 // NewSubmitSmPDU returns a PDU with the given status, sequence number and body.
 func NewSubmitSmPDU(commandStatus, sequenceNumber uint32, body SubmitSmBody) *SubmitSmPDU {
-	body.SmLength = uint8(len(body.ShortMessage))
-
 	pdu := &SubmitSmPDU{
 		Header: Header{
 			CommandID:      SubmitSm,
@@ -165,14 +167,26 @@ func NewSubmitSmPDU(commandStatus, sequenceNumber uint32, body SubmitSmBody) *Su
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.SourceAddr) +
-		len(body.DestinationAddr) +
-		len(body.ScheduleDeliveryTime) +
-		len(body.ValidityPeriod) +
-		len(body.ShortMessage) + 17 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 + // dest_addr_ton
+		1 + // dest_addr_npi
+		len(body.DestinationAddr) + 1 +
+		1 + // esm_class
+		1 + // protocol_id
+		1 + // priority_flag
+		len(body.ScheduleDeliveryTime) + 1 +
+		len(body.ValidityPeriod) + 1 +
+		1 + // registered_delivery
+		1 + // replace_if_present_flag
+		1 + // data_coding
+		1 + // sm_default_msg_id
+		1 + // sm_length
+		len(body.ShortMessage)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -188,17 +202,13 @@ func NewSubmitSmRespPDU(commandStatus, sequenceNumber uint32, body SubmitSmRespB
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.MessageID)+1, body.OptionalParameters)
 
 	return pdu
 }
 
 // NewDeliverSmPDU returns a PDU with the given status, sequence number and body.
 func NewDeliverSmPDU(commandStatus, sequenceNumber uint32, body DeliverSmBody) *DeliverSmPDU {
-	body.SmLength = uint8(len(body.ShortMessage))
-
 	pdu := &DeliverSmPDU{
 		Header: Header{
 			CommandID:      DeliverSm,
@@ -208,14 +218,26 @@ func NewDeliverSmPDU(commandStatus, sequenceNumber uint32, body DeliverSmBody) *
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.SourceAddr) +
-		len(body.DestinationAddr) +
-		len(body.ScheduleDeliveryTime) +
-		len(body.ValidityPeriod) +
-		len(body.ShortMessage) + 17 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 + // dest_addr_ton
+		1 + // dest_addr_npi
+		len(body.DestinationAddr) + 1 +
+		1 + // esm_class
+		1 + // protocol_id
+		1 + // priority_flag
+		len(body.ScheduleDeliveryTime) + 1 +
+		len(body.ValidityPeriod) + 1 +
+		1 + // registered_delivery
+		1 + // replace_if_present_flag
+		1 + // data_coding
+		1 + // sm_default_msg_id
+		1 + // sm_length
+		len(body.ShortMessage)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -231,9 +253,7 @@ func NewDeliverSmRespPDU(commandStatus, sequenceNumber uint32, body DeliverSmRes
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.MessageID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -248,7 +268,8 @@ func NewUnbindPDU(commandStatus, sequenceNumber uint32, body UnbindBody) *Unbind
 		},
 		Body: body,
 	}
-	pdu.Header.CommandLength = commandLength(pdu.Header, optionalParametersLen(body.OptionalParameters))
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
@@ -264,18 +285,13 @@ func NewUnbindRespPDU(commandStatus, sequenceNumber uint32, body UnbindRespBody)
 		Body: body,
 	}
 
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
 
 // NewReplaceSmPDU returns a PDU with the given status, sequence number and body.
 func NewReplaceSmPDU(commandStatus, sequenceNumber uint32, body ReplaceSmBody) *ReplaceSmPDU {
-	body.SmLength = uint8(len(body.ShortMessage))
-
 	pdu := &ReplaceSmPDU{
 		Header: Header{
 			CommandID:      ReplaceSm,
@@ -285,13 +301,18 @@ func NewReplaceSmPDU(commandStatus, sequenceNumber uint32, body ReplaceSmBody) *
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) +
-		len(body.SourceAddr) +
-		len(body.ScheduleDeliveryTime) +
-		len(body.ValidityPeriod) +
-		len(body.ShortMessage) + 9 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.MessageID) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		len(body.ScheduleDeliveryTime) + 1 +
+		len(body.ValidityPeriod) + 1 +
+		1 + // registered_delivery
+		1 + // sm_default_msg_id
+		1 + // sm_length
+		len(body.ShortMessage)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -306,10 +327,8 @@ func NewReplaceSmRespPDU(commandStatus, sequenceNumber uint32, body ReplaceSmRes
 		},
 		Body: body,
 	}
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
@@ -325,12 +344,16 @@ func NewCancelSmPDU(commandStatus, sequenceNumber uint32, body CancelSmBody) *Ca
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.MessageID) +
-		len(body.SourceAddr) +
-		len(body.DestinationAddr) + 8 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		len(body.MessageID) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 + // dest_addr_ton
+		1 + // dest_addr_npi
+		len(body.DestinationAddr) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -346,10 +369,7 @@ func NewCancelSmRespPDU(commandStatus, sequenceNumber uint32, body CancelSmRespB
 		Body: body,
 	}
 
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
@@ -365,12 +385,15 @@ func NewBindTransceiverPDU(commandStatus, sequenceNumber uint32, body BindTransc
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) +
-		len(body.Password) +
-		len(body.SystemType) +
-		len(body.AddressRange) + 7 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.SystemID) + 1 +
+		len(body.Password) + 1 +
+		len(body.SystemType) + 1 +
+		1 + // interface_version
+		1 + // addr_ton
+		1 + // addr_npi
+		len(body.AddressRange) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -386,9 +409,7 @@ func NewBindTransceiverRespPDU(commandStatus, sequenceNumber uint32, body BindTr
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.SystemID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -404,10 +425,10 @@ func NewOutbindPDU(commandStatus, sequenceNumber uint32, body OutbindBody) *Outb
 		Body: body,
 	}
 
-	bodyLen := len(body.SystemID) +
-		len(body.Password) + 2 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.SystemID) + 1 +
+		len(body.Password) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -423,10 +444,7 @@ func NewEnquireLinkPDU(commandStatus, sequenceNumber uint32, body EnquireLinkBod
 		Body: body,
 	}
 
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
@@ -442,19 +460,13 @@ func NewEnquireLinkRespPDU(commandStatus, sequenceNumber uint32, body EnquireLin
 		Body: body,
 	}
 
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }
 
 // NewSubmitMultiPDU returns a PDU with the given status, sequence number and body.
 func NewSubmitMultiPDU(commandStatus, sequenceNumber uint32, body SubmitMultiBody) *SubmitMultiPDU {
-	body.NumberOfDests = uint8(len(body.DestAddresses))
-	body.SmLength = uint8(len(body.ShortMessage))
-
 	pdu := &SubmitMultiPDU{
 		Header: Header{
 			CommandID:      SubmitMulti,
@@ -464,32 +476,44 @@ func NewSubmitMultiPDU(commandStatus, sequenceNumber uint32, body SubmitMultiBod
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.SourceAddr) +
-		len(body.ScheduleDeliveryTime) +
-		len(body.ValidityPeriod) +
-		len(body.ShortMessage) + 15 +
-		optionalParametersLen(body.OptionalParameters)
+	bodyLen := len(body.ServiceType) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 // number_of_dests
 
 	for _, d := range body.DestAddresses {
-		bodyLen++
+		bodyLen++ // dest_flag
 
 		switch d.DestFlag {
 		case DestFlagSme:
-			bodyLen += 3 + len(d.DestinationAddr)
+			bodyLen += 1 + // dest_addr_ton
+				1 + // dest_addr_npi
+				len(d.DestinationAddr) + 1
 		case DestFlagDistList:
-			bodyLen += 1 + len(d.DlName)
+			bodyLen += len(d.DlName) + 1
 		}
 	}
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+
+	bodyLen += 1 + // esm_class
+		1 + // protocol_id
+		1 + // priority_flag
+		len(body.ScheduleDeliveryTime) + 1 +
+		len(body.ValidityPeriod) + 1 +
+		1 + // registered_delivery
+		1 + // replace_if_present_flag
+		1 + // data_coding
+		1 + // sm_default_msg_id
+		1 + // sm_length
+		len(body.ShortMessage)
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
 
 // NewSubmitMultiRespPDU returns a PDU with the given status, sequence number and body.
 func NewSubmitMultiRespPDU(commandStatus, sequenceNumber uint32, body SubmitMultiRespBody) *SubmitMultiRespPDU {
-	body.NoUnsuccess = uint8(len(body.UnsuccessSmes))
-
 	pdu := &SubmitMultiRespPDU{
 		Header: Header{
 			CommandID:      SubmitMultiResp,
@@ -499,14 +523,17 @@ func NewSubmitMultiRespPDU(commandStatus, sequenceNumber uint32, body SubmitMult
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 2 +
-		optionalParametersLen(body.OptionalParameters)
+	bodyLen := len(body.MessageID) + 1 +
+		1 // no_unsuccess
 
 	for _, u := range body.UnsuccessSmes {
-		bodyLen += 7 + len(u.DestinationAddr)
+		bodyLen += 1 + // dest_addr_ton
+			1 + // dest_addr_npi
+			len(u.DestinationAddr) + 1 +
+			4 // error_status_code
 	}
 
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -522,10 +549,14 @@ func NewAlertNotificationPDU(commandStatus, sequenceNumber uint32, body AlertNot
 		Body: body,
 	}
 
-	bodyLen := len(body.SourceAddr) +
-		len(body.EsmeAddr) + 6 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := 1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 + // esme_addr_ton
+		1 + // esme_addr_npi
+		len(body.EsmeAddr) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -541,11 +572,18 @@ func NewDataSmPDU(commandStatus, sequenceNumber uint32, body DataSmBody) *DataSm
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.SourceAddr) +
-		len(body.DestinationAddr) + 10 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		1 + // dest_addr_ton
+		1 + // dest_addr_npi
+		len(body.DestinationAddr) + 1 +
+		1 + // esm_class
+		1 + // registered_delivery
+		1 // data_coding
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -561,9 +599,7 @@ func NewDataSmRespPDU(commandStatus, sequenceNumber uint32, body DataSmRespBody)
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.MessageID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -579,13 +615,19 @@ func NewBroadcastSmPDU(commandStatus, sequenceNumber uint32, body BroadcastSmBod
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.SourceAddr) +
-		len(body.MessageID) +
-		len(body.ScheduleDeliveryTime) +
-		len(body.ValidityPeriod) + 11 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1 +
+		len(body.MessageID) + 1 +
+		1 + // priority_flag
+		len(body.ScheduleDeliveryTime) + 1 +
+		len(body.ValidityPeriod) + 1 +
+		1 + // replace_if_present_flag
+		1 + // data_coding
+		1 // sm_default_msg_id
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -601,9 +643,7 @@ func NewBroadcastSmRespPDU(commandStatus, sequenceNumber uint32, body BroadcastS
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.MessageID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -619,10 +659,12 @@ func NewQueryBroadcastSmPDU(commandStatus, sequenceNumber uint32, body QueryBroa
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) +
-		len(body.SourceAddr) + 4 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.MessageID) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -638,9 +680,7 @@ func NewQueryBroadcastSmRespPDU(commandStatus, sequenceNumber uint32, body Query
 		Body: body,
 	}
 
-	bodyLen := len(body.MessageID) + 1 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	pdu.Header.CommandLength = commandLength(pdu.Header, len(body.MessageID)+1, body.OptionalParameters)
 
 	return pdu
 }
@@ -656,11 +696,13 @@ func NewCancelBroadcastSmPDU(commandStatus, sequenceNumber uint32, body CancelBr
 		Body: body,
 	}
 
-	bodyLen := len(body.ServiceType) +
-		len(body.MessageID) +
-		len(body.SourceAddr) + 5 +
-		optionalParametersLen(body.OptionalParameters)
-	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen)
+	bodyLen := len(body.ServiceType) + 1 +
+		len(body.MessageID) + 1 +
+		1 + // source_addr_ton
+		1 + // source_addr_npi
+		len(body.SourceAddr) + 1
+
+	pdu.Header.CommandLength = commandLength(pdu.Header, bodyLen, body.OptionalParameters)
 
 	return pdu
 }
@@ -676,10 +718,7 @@ func NewCancelBroadcastSmRespPDU(commandStatus, sequenceNumber uint32, body Canc
 		Body: body,
 	}
 
-	pdu.Header.CommandLength = commandLength(
-		pdu.Header,
-		optionalParametersLen(body.OptionalParameters),
-	)
+	pdu.Header.CommandLength = commandLength(pdu.Header, 0, body.OptionalParameters)
 
 	return pdu
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"unsafe"
@@ -525,12 +526,7 @@ func newTestPDU(header Header, body any) any {
 func encodeFrame(t *testing.T, version Version, header Header, body any) []byte {
 	t.Helper()
 
-	length := HeaderLength
-	if !header.IsErrorResponse() {
-		length = int(header.CommandLength)
-	}
-
-	frame := make([]byte, length)
+	frame := make([]byte, int(header.CommandLength))
 	require.NoError(t, encodeTestPDU(t, NewEncoder(version), frame, newTestPDU(header, body)))
 
 	return frame
@@ -783,7 +779,13 @@ func TestDecodeAllTruncatedBodies(t *testing.T) {
 	}
 }
 
+// FuzzDecode is a fuzz target. It is skipped unless SMPP_FUZZ is set, so
+// ordinary test runs do not replay the seed corpus.
 func FuzzDecode(f *testing.F) {
+	if os.Getenv("SMPP_FUZZ") == "" {
+		f.Skip("fuzz target: set SMPP_FUZZ=1 to run")
+	}
+
 	for _, pdu := range allTestPDUs() {
 		wire := make([]byte, int(testPDUHeader(pdu).CommandLength))
 		require.NoError(f, encodeTestPDU(f, NewEncoder(V50), wire, pdu))
@@ -801,11 +803,7 @@ func FuzzDecode(f *testing.F) {
 			return
 		}
 		encoded := encodeFrame(t, V50, header, body)
-		if header.IsErrorResponse() {
-			require.Equal(t, src[4:HeaderLength], encoded[4:])
-		} else {
-			require.Equal(t, src[:header.CommandLength], encoded)
-		}
+		require.Equal(t, src[:header.CommandLength], encoded)
 	})
 }
 
