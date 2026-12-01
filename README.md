@@ -167,11 +167,12 @@ Each concurrent operation needs its own mutable PDU and output storage.
   the decoder populates `OptionalParameter.Length` from the packet.
 - `sm_length` is decoded into `SmLength`; `Encode<Command>` derives it from `len(ShortMessage)`.
 - `command_length` defines the frame: a shorter `src` returns `io.ErrUnexpectedEOF`, while bytes beyond the frame are
-  ignored. Invalid framing returns `ErrInvalidPDU`, and a command not supported by the version returns
-  `ErrUnsupportedVersion`. Wrapped errors support `errors.Is`.
+  ignored. A malformed header, such as a `command_length` below the header size or a command that belongs to another
+  typed method, returns `ErrMalformedHeader`; malformed body fields return `ErrMalformedBody`; a command not
+  implemented by the version returns `ErrUnsupportedVersion`. Wrapped errors support `errors.Is`.
 - C-Octet Strings are bounded by the per-field maximum from the specification: an oversized string, or a fixed-length
   field (`final_date`, `schedule_delivery_time`, `validity_period`) that is neither empty nor exactly 17 octets,
-  returns `ErrInvalidPDU`.
+  returns `ErrMalformedBody`.
 - On a decoding error `Decode<Command>` returns the error; the caller-owned PDU may hold partially decoded fields, so
   discard or reset it.
 

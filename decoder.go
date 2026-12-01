@@ -10,8 +10,11 @@ import (
 	"unsafe"
 )
 
-// ErrInvalidPDU indicates an invalid frame length, command or body layout.
-var ErrInvalidPDU = errors.New("smpp: invalid PDU")
+// ErrMalformedHeader indicates a malformed header field or a header that does not match the typed codec method.
+var ErrMalformedHeader = errors.New("smpp: malformed header")
+
+// ErrMalformedBody indicates a malformed body field or layout.
+var ErrMalformedBody = errors.New("smpp: malformed body")
 
 // Decoder decodes SMPP PDUs without copying strings or byte payloads.
 // It holds no per-packet state and may be shared between goroutines.
@@ -69,10 +72,10 @@ func (d *Decoder) cstring(data *[]byte, limit int, fixed bool) (string, error) {
 		if len(*data) < limit {
 			return "", io.ErrUnexpectedEOF
 		}
-		return "", fmt.Errorf("%w: C-Octet String longer than %d octets", ErrInvalidPDU, limit)
+		return "", fmt.Errorf("%w: C-Octet String longer than %d octets", ErrMalformedBody, limit)
 	}
 	if fixed && n != 0 && n != limit-1 {
-		return "", fmt.Errorf("%w: fixed C-Octet String is not %d octets", ErrInvalidPDU, limit)
+		return "", fmt.Errorf("%w: fixed C-Octet String is not %d octets", ErrMalformedBody, limit)
 	}
 	*data = (*data)[n+1:]
 	// The caller owns the input and must keep it immutable while the PDU is in use.
@@ -87,12 +90,15 @@ func (d *Decoder) resetList[S ~[]E, E any](s S) S {
 }
 
 // init validates the frame and returns its dst.Body.
-func (d *Decoder) init(header Header, src []byte) ([]byte, error) {
-	if !d.v.SupportsCommand(header.CommandID) {
-		return nil, fmt.Errorf("%w: command 0x%08X for version 0x%02X", ErrUnsupportedVersion, header.CommandID, d.v)
+func (d *Decoder) init(header Header, commandID uint32, src []byte) ([]byte, error) {
+	if header.CommandID != commandID {
+		return nil, fmt.Errorf("%w: command 0x%08X, expected 0x%08X", ErrMalformedHeader, header.CommandID, commandID)
+	}
+	if !d.v.SupportsCommand(commandID) {
+		return nil, fmt.Errorf("%w: command 0x%08X for version 0x%02X", ErrUnsupportedVersion, commandID, d.v)
 	}
 	if header.CommandLength < HeaderLength {
-		return nil, fmt.Errorf("%w: command_length %d", ErrInvalidPDU, header.CommandLength)
+		return nil, fmt.Errorf("%w: command_length %d", ErrMalformedHeader, header.CommandLength)
 	}
 	if int(header.CommandLength) > len(src) {
 		return nil, io.ErrUnexpectedEOF
@@ -159,7 +165,7 @@ func (d *Decoder) DecodeHeader(dst *Header, src []byte) error {
 
 // DecodeGenericNack decodes a generic_nack frame into dst, including its header.
 func (d *Decoder) DecodeGenericNack(dst *GenericNackPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, GenericNack, src)
 	if err != nil {
 		return err
 	}
@@ -175,7 +181,7 @@ func (d *Decoder) DecodeGenericNack(dst *GenericNackPDU, header Header, src []by
 
 // DecodeBindReceiver decodes a bind_receiver frame into dst, including its header.
 func (d *Decoder) DecodeBindReceiver(dst *BindReceiverPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindReceiver, src)
 	if err != nil {
 		return err
 	}
@@ -216,7 +222,7 @@ func (d *Decoder) DecodeBindReceiver(dst *BindReceiverPDU, header Header, src []
 
 // DecodeBindReceiverResp decodes a bind_receiver_resp frame into dst, including its header.
 func (d *Decoder) DecodeBindReceiverResp(dst *BindReceiverRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindReceiverResp, src)
 	if err != nil {
 		return err
 	}
@@ -241,7 +247,7 @@ func (d *Decoder) DecodeBindReceiverResp(dst *BindReceiverRespPDU, header Header
 
 // DecodeBindTransmitter decodes a bind_transmitter frame into dst, including its header.
 func (d *Decoder) DecodeBindTransmitter(dst *BindTransmitterPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindTransmitter, src)
 	if err != nil {
 		return err
 	}
@@ -282,7 +288,7 @@ func (d *Decoder) DecodeBindTransmitter(dst *BindTransmitterPDU, header Header, 
 
 // DecodeBindTransmitterResp decodes a bind_transmitter_resp frame into dst, including its header.
 func (d *Decoder) DecodeBindTransmitterResp(dst *BindTransmitterRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindTransmitterResp, src)
 	if err != nil {
 		return err
 	}
@@ -307,7 +313,7 @@ func (d *Decoder) DecodeBindTransmitterResp(dst *BindTransmitterRespPDU, header 
 
 // DecodeQuerySm decodes a query_sm frame into dst, including its header.
 func (d *Decoder) DecodeQuerySm(dst *QuerySmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, QuerySm, src)
 	if err != nil {
 		return err
 	}
@@ -339,7 +345,7 @@ func (d *Decoder) DecodeQuerySm(dst *QuerySmPDU, header Header, src []byte) erro
 
 // DecodeQuerySmResp decodes a query_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeQuerySmResp(dst *QuerySmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, QuerySmResp, src)
 	if err != nil {
 		return err
 	}
@@ -373,7 +379,7 @@ func (d *Decoder) DecodeQuerySmResp(dst *QuerySmRespPDU, header Header, src []by
 
 // DecodeSubmitSm decodes a submit_sm frame into dst, including its header.
 func (d *Decoder) DecodeSubmitSm(dst *SubmitSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, SubmitSm, src)
 	if err != nil {
 		return err
 	}
@@ -447,7 +453,7 @@ func (d *Decoder) DecodeSubmitSm(dst *SubmitSmPDU, header Header, src []byte) er
 
 // DecodeSubmitSmResp decodes a submit_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeSubmitSmResp(dst *SubmitSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, SubmitSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -472,7 +478,7 @@ func (d *Decoder) DecodeSubmitSmResp(dst *SubmitSmRespPDU, header Header, src []
 
 // DecodeDeliverSm decodes a deliver_sm frame into dst, including its header.
 func (d *Decoder) DecodeDeliverSm(dst *DeliverSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, DeliverSm, src)
 	if err != nil {
 		return err
 	}
@@ -546,7 +552,7 @@ func (d *Decoder) DecodeDeliverSm(dst *DeliverSmPDU, header Header, src []byte) 
 
 // DecodeDeliverSmResp decodes a deliver_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeDeliverSmResp(dst *DeliverSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, DeliverSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -571,7 +577,7 @@ func (d *Decoder) DecodeDeliverSmResp(dst *DeliverSmRespPDU, header Header, src 
 
 // DecodeUnbind decodes a unbind frame into dst, including its header.
 func (d *Decoder) DecodeUnbind(dst *UnbindPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, Unbind, src)
 	if err != nil {
 		return err
 	}
@@ -587,7 +593,7 @@ func (d *Decoder) DecodeUnbind(dst *UnbindPDU, header Header, src []byte) error 
 
 // DecodeUnbindResp decodes a unbind_resp frame into dst, including its header.
 func (d *Decoder) DecodeUnbindResp(dst *UnbindRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, UnbindResp, src)
 	if err != nil {
 		return err
 	}
@@ -603,7 +609,7 @@ func (d *Decoder) DecodeUnbindResp(dst *UnbindRespPDU, header Header, src []byte
 
 // DecodeReplaceSm decodes a replace_sm frame into dst, including its header.
 func (d *Decoder) DecodeReplaceSm(dst *ReplaceSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, ReplaceSm, src)
 	if err != nil {
 		return err
 	}
@@ -653,7 +659,7 @@ func (d *Decoder) DecodeReplaceSm(dst *ReplaceSmPDU, header Header, src []byte) 
 
 // DecodeReplaceSmResp decodes a replace_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeReplaceSmResp(dst *ReplaceSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, ReplaceSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -669,7 +675,7 @@ func (d *Decoder) DecodeReplaceSmResp(dst *ReplaceSmRespPDU, header Header, src 
 
 // DecodeCancelSm decodes a cancel_sm frame into dst, including its header.
 func (d *Decoder) DecodeCancelSm(dst *CancelSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, CancelSm, src)
 	if err != nil {
 		return err
 	}
@@ -713,7 +719,7 @@ func (d *Decoder) DecodeCancelSm(dst *CancelSmPDU, header Header, src []byte) er
 
 // DecodeCancelSmResp decodes a cancel_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeCancelSmResp(dst *CancelSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, CancelSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -729,7 +735,7 @@ func (d *Decoder) DecodeCancelSmResp(dst *CancelSmRespPDU, header Header, src []
 
 // DecodeBindTransceiver decodes a bind_transceiver frame into dst, including its header.
 func (d *Decoder) DecodeBindTransceiver(dst *BindTransceiverPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindTransceiver, src)
 	if err != nil {
 		return err
 	}
@@ -770,7 +776,7 @@ func (d *Decoder) DecodeBindTransceiver(dst *BindTransceiverPDU, header Header, 
 
 // DecodeBindTransceiverResp decodes a bind_transceiver_resp frame into dst, including its header.
 func (d *Decoder) DecodeBindTransceiverResp(dst *BindTransceiverRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BindTransceiverResp, src)
 	if err != nil {
 		return err
 	}
@@ -795,7 +801,7 @@ func (d *Decoder) DecodeBindTransceiverResp(dst *BindTransceiverRespPDU, header 
 
 // DecodeOutbind decodes a outbind frame into dst, including its header.
 func (d *Decoder) DecodeOutbind(dst *OutbindPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, Outbind, src)
 	if err != nil {
 		return err
 	}
@@ -821,7 +827,7 @@ func (d *Decoder) DecodeOutbind(dst *OutbindPDU, header Header, src []byte) erro
 
 // DecodeEnquireLink decodes a enquire_link frame into dst, including its header.
 func (d *Decoder) DecodeEnquireLink(dst *EnquireLinkPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, EnquireLink, src)
 	if err != nil {
 		return err
 	}
@@ -837,7 +843,7 @@ func (d *Decoder) DecodeEnquireLink(dst *EnquireLinkPDU, header Header, src []by
 
 // DecodeEnquireLinkResp decodes a enquire_link_resp frame into dst, including its header.
 func (d *Decoder) DecodeEnquireLinkResp(dst *EnquireLinkRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, EnquireLinkResp, src)
 	if err != nil {
 		return err
 	}
@@ -853,7 +859,7 @@ func (d *Decoder) DecodeEnquireLinkResp(dst *EnquireLinkRespPDU, header Header, 
 
 // DecodeSubmitMulti decodes a submit_multi frame into dst, including its header.
 func (d *Decoder) DecodeSubmitMulti(dst *SubmitMultiPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, SubmitMulti, src)
 	if err != nil {
 		return err
 	}
@@ -903,7 +909,7 @@ func (d *Decoder) DecodeSubmitMulti(dst *SubmitMultiPDU, header Header, src []by
 				return err
 			}
 		default:
-			return fmt.Errorf("%w: invalid dest_flag %d", ErrInvalidPDU, dest.DestFlag)
+			return fmt.Errorf("%w: unexpected dest_flag %d", ErrMalformedBody, dest.DestFlag)
 		}
 	}
 
@@ -952,7 +958,7 @@ func (d *Decoder) DecodeSubmitMulti(dst *SubmitMultiPDU, header Header, src []by
 
 // DecodeSubmitMultiResp decodes a submit_multi_resp frame into dst, including its header.
 func (d *Decoder) DecodeSubmitMultiResp(dst *SubmitMultiRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, SubmitMultiResp, src)
 	if err != nil {
 		return err
 	}
@@ -1001,7 +1007,7 @@ func (d *Decoder) DecodeSubmitMultiResp(dst *SubmitMultiRespPDU, header Header, 
 
 // DecodeAlertNotification decodes a alert_notification frame into dst, including its header.
 func (d *Decoder) DecodeAlertNotification(dst *AlertNotificationPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, AlertNotification, src)
 	if err != nil {
 		return err
 	}
@@ -1039,7 +1045,7 @@ func (d *Decoder) DecodeAlertNotification(dst *AlertNotificationPDU, header Head
 
 // DecodeDataSm decodes a data_sm frame into dst, including its header.
 func (d *Decoder) DecodeDataSm(dst *DataSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, DataSm, src)
 	if err != nil {
 		return err
 	}
@@ -1089,7 +1095,7 @@ func (d *Decoder) DecodeDataSm(dst *DataSmPDU, header Header, src []byte) error 
 
 // DecodeDataSmResp decodes a data_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeDataSmResp(dst *DataSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, DataSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -1114,7 +1120,7 @@ func (d *Decoder) DecodeDataSmResp(dst *DataSmRespPDU, header Header, src []byte
 
 // DecodeBroadcastSm decodes a broadcast_sm frame into dst, including its header.
 func (d *Decoder) DecodeBroadcastSm(dst *BroadcastSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BroadcastSm, src)
 	if err != nil {
 		return err
 	}
@@ -1167,7 +1173,7 @@ func (d *Decoder) DecodeBroadcastSm(dst *BroadcastSmPDU, header Header, src []by
 
 // DecodeBroadcastSmResp decodes a broadcast_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeBroadcastSmResp(dst *BroadcastSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, BroadcastSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -1192,7 +1198,7 @@ func (d *Decoder) DecodeBroadcastSmResp(dst *BroadcastSmRespPDU, header Header, 
 
 // DecodeQueryBroadcastSm decodes a query_broadcast_sm frame into dst, including its header.
 func (d *Decoder) DecodeQueryBroadcastSm(dst *QueryBroadcastSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, QueryBroadcastSm, src)
 	if err != nil {
 		return err
 	}
@@ -1224,7 +1230,7 @@ func (d *Decoder) DecodeQueryBroadcastSm(dst *QueryBroadcastSmPDU, header Header
 
 // DecodeQueryBroadcastSmResp decodes a query_broadcast_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeQueryBroadcastSmResp(dst *QueryBroadcastSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, QueryBroadcastSmResp, src)
 	if err != nil {
 		return err
 	}
@@ -1249,7 +1255,7 @@ func (d *Decoder) DecodeQueryBroadcastSmResp(dst *QueryBroadcastSmRespPDU, heade
 
 // DecodeCancelBroadcastSm decodes a cancel_broadcast_sm frame into dst, including its header.
 func (d *Decoder) DecodeCancelBroadcastSm(dst *CancelBroadcastSmPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, CancelBroadcastSm, src)
 	if err != nil {
 		return err
 	}
@@ -1284,7 +1290,7 @@ func (d *Decoder) DecodeCancelBroadcastSm(dst *CancelBroadcastSmPDU, header Head
 
 // DecodeCancelBroadcastSmResp decodes a cancel_broadcast_sm_resp frame into dst, including its header.
 func (d *Decoder) DecodeCancelBroadcastSmResp(dst *CancelBroadcastSmRespPDU, header Header, src []byte) error {
-	data, err := d.init(header, src)
+	data, err := d.init(header, CancelBroadcastSmResp, src)
 	if err != nil {
 		return err
 	}

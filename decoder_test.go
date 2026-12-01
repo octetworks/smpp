@@ -922,7 +922,7 @@ func TestDecodeMalformedBody(t *testing.T) {
 		{GenericNack, []byte{0x04, 0x24, 0}, io.ErrUnexpectedEOF},
 		{GenericNack, []byte{0x04, 0x24, 0, 2, 0xaa}, io.ErrUnexpectedEOF},
 		{SubmitSm, append(make([]byte, 16), 2, 0xaa), io.ErrUnexpectedEOF},
-		{SubmitMulti, []byte{0, 0, 0, 0, 1, 3}, ErrInvalidPDU},
+		{SubmitMulti, []byte{0, 0, 0, 0, 1, 3}, ErrMalformedBody},
 		{SubmitMulti, []byte{0, 0, 0, 0, 1}, io.ErrUnexpectedEOF},
 		{SubmitMultiResp, []byte{0, 1, 1, 2, 0, 0, 0}, io.ErrUnexpectedEOF},
 	}
@@ -942,12 +942,12 @@ func TestDecodeCStringLimits(t *testing.T) {
 		err  error
 	}{
 		{SubmitSmBody{ServiceType: "svc"}, nil},
-		{SubmitSmBody{ServiceType: strings.Repeat("a", 6)}, ErrInvalidPDU},
+		{SubmitSmBody{ServiceType: strings.Repeat("a", 6)}, ErrMalformedBody},
 		{SubmitSmBody{SourceAddr: strings.Repeat("1", 20)}, nil},
-		{SubmitSmBody{SourceAddr: strings.Repeat("1", 21)}, ErrInvalidPDU},
+		{SubmitSmBody{SourceAddr: strings.Repeat("1", 21)}, ErrMalformedBody},
 		{SubmitSmBody{ScheduleDeliveryTime: strings.Repeat("1", 16)}, nil},
-		{SubmitSmBody{ScheduleDeliveryTime: strings.Repeat("1", 15)}, ErrInvalidPDU},
-		{SubmitSmBody{ScheduleDeliveryTime: strings.Repeat("1", 17)}, ErrInvalidPDU},
+		{SubmitSmBody{ScheduleDeliveryTime: strings.Repeat("1", 15)}, ErrMalformedBody},
+		{SubmitSmBody{ScheduleDeliveryTime: strings.Repeat("1", 17)}, ErrMalformedBody},
 		{SubmitSmBody{ValidityPeriod: strings.Repeat("1", 16)}, nil},
 	}
 	for _, tt := range tests {
@@ -978,7 +978,7 @@ func TestDecodeHeaderErrors(t *testing.T) {
 		frameLength int
 		err         error
 	}{
-		{V34, Header{CommandLength: 15, CommandID: QuerySm}, 16, ErrInvalidPDU},
+		{V34, Header{CommandLength: 15, CommandID: QuerySm}, 16, ErrMalformedHeader},
 		{V34, Header{CommandLength: 16, CommandID: 0}, 16, ErrUnsupportedVersion},
 		{V34, Header{CommandLength: 16, CommandID: BroadcastSm}, 16, ErrUnsupportedVersion},
 		{0, Header{CommandLength: 16, CommandID: QuerySm}, 16, ErrUnsupportedVersion},

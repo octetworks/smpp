@@ -236,13 +236,9 @@ func TestEncodeUnsupportedCommandVersion(t *testing.T) {
 		version Version
 		command uint32
 	}{
-		{V34, 0},
-		{V50, 0},
-		{V34, 0xffffffff},
-		{V50, 0xffffffff},
 		{0, SubmitSm},
 		{0x35, SubmitSm},
-		{0x51, BroadcastSm},
+		{0x51, SubmitSm},
 	}
 	for _, tt := range tests {
 		pdu := &SubmitSmPDU{Header: Header{CommandID: tt.command, CommandLength: 123, CommandStatus: 8, SequenceNumber: 42}}
@@ -251,6 +247,40 @@ func TestEncodeUnsupportedCommandVersion(t *testing.T) {
 		require.ErrorIs(t, err, ErrUnsupportedVersion, "version %x, command %x", tt.version, tt.command)
 		require.Equal(t, before, pdu.Header, "version %x, command %x", tt.version, tt.command)
 	}
+}
+
+func TestCodecCommandMismatch(t *testing.T) {
+	encoder := NewEncoder(V34)
+	decoder := NewDecoder(V34)
+	dst := make([]byte, 64)
+
+	submit := NewSubmitSmPDU(EsmeROK, 1, SubmitSmBody{ShortMessage: []byte("hi")})
+	submit.Header.CommandID = QuerySm
+	require.ErrorIs(t, encoder.EncodeSubmitSm(dst, submit), ErrMalformedHeader)
+
+	submitResp := NewSubmitSmRespPDU(EsmeROK, 1, SubmitSmRespBody{MessageID: "id"})
+	submitResp.Header.CommandID = DeliverSmResp
+	require.ErrorIs(t, encoder.EncodeSubmitSmResp(dst, submitResp), ErrMalformedHeader)
+
+	query := NewQuerySmPDU(EsmeROK, 1, QuerySmBody{MessageID: "id"})
+	wire := make([]byte, int(query.Header.CommandLength))
+	require.NoError(t, encoder.EncodeQuerySm(wire, query))
+
+	var header Header
+	require.NoError(t, decoder.DecodeHeader(&header, wire))
+	header.CommandID = SubmitSm
+
+	var decoded QuerySmPDU
+	require.ErrorIs(t, decoder.DecodeQuerySm(&decoded, header, wire), ErrMalformedHeader)
+
+	multi := NewSubmitMultiRespPDU(EsmeROK, 1, SubmitMultiRespBody{MessageID: "id"})
+	multiWire := make([]byte, int(multi.Header.CommandLength))
+	require.NoError(t, encoder.EncodeSubmitMultiResp(multiWire, multi))
+	require.NoError(t, decoder.DecodeHeader(&header, multiWire))
+	header.CommandID = SubmitMulti
+
+	var multiDecoded SubmitMultiRespPDU
+	require.ErrorIs(t, decoder.DecodeSubmitMultiResp(&multiDecoded, header, multiWire), ErrMalformedHeader)
 }
 
 func TestEncodeBufferReuse(t *testing.T) {

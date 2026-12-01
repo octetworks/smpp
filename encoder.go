@@ -62,9 +62,12 @@ func (e *Encoder) putHeader(dst []byte, header Header) {
 }
 
 // init validates the command, writes the header and returns the body buffer.
-func (e *Encoder) init(dst []byte, header Header) ([]byte, error) {
-	if !e.v.SupportsCommand(header.CommandID) {
-		return nil, fmt.Errorf("%w: command 0x%08X for version 0x%02X", ErrUnsupportedVersion, header.CommandID, e.v)
+func (e *Encoder) init(dst []byte, header Header, commandID uint32) ([]byte, error) {
+	if header.CommandID != commandID {
+		return nil, fmt.Errorf("%w: command 0x%08X, expected 0x%08X", ErrMalformedHeader, header.CommandID, commandID)
+	}
+	if !e.v.SupportsCommand(commandID) {
+		return nil, fmt.Errorf("%w: command 0x%08X for version 0x%02X", ErrUnsupportedVersion, commandID, e.v)
 	}
 
 	e.putHeader(dst, header)
@@ -88,7 +91,7 @@ func (e *Encoder) EncodeHeader(dst []byte, header Header) {
 
 // EncodeGenericNack encodes a generic_nack PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeGenericNack(dst []byte, pdu *GenericNackPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, GenericNack)
 	if err != nil {
 		return err
 	}
@@ -100,7 +103,7 @@ func (e *Encoder) EncodeGenericNack(dst []byte, pdu *GenericNackPDU) error {
 
 // EncodeBindReceiver encodes a bind_receiver PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindReceiver(dst []byte, pdu *BindReceiverPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindReceiver)
 	if err != nil {
 		return err
 	}
@@ -120,7 +123,7 @@ func (e *Encoder) EncodeBindReceiver(dst []byte, pdu *BindReceiverPDU) error {
 
 // EncodeBindReceiverResp encodes a bind_receiver_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindReceiverResp(dst []byte, pdu *BindReceiverRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindReceiverResp)
 	if err != nil {
 		return err
 	}
@@ -136,7 +139,7 @@ func (e *Encoder) EncodeBindReceiverResp(dst []byte, pdu *BindReceiverRespPDU) e
 
 // EncodeBindTransmitter encodes a bind_transmitter PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindTransmitter(dst []byte, pdu *BindTransmitterPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindTransmitter)
 	if err != nil {
 		return err
 	}
@@ -156,7 +159,7 @@ func (e *Encoder) EncodeBindTransmitter(dst []byte, pdu *BindTransmitterPDU) err
 
 // EncodeBindTransmitterResp encodes a bind_transmitter_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindTransmitterResp(dst []byte, pdu *BindTransmitterRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindTransmitterResp)
 	if err != nil {
 		return err
 	}
@@ -172,7 +175,7 @@ func (e *Encoder) EncodeBindTransmitterResp(dst []byte, pdu *BindTransmitterResp
 
 // EncodeQuerySm encodes a query_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeQuerySm(dst []byte, pdu *QuerySmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, QuerySm)
 	if err != nil {
 		return err
 	}
@@ -189,7 +192,7 @@ func (e *Encoder) EncodeQuerySm(dst []byte, pdu *QuerySmPDU) error {
 
 // EncodeQuerySmResp encodes a query_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeQuerySmResp(dst []byte, pdu *QuerySmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, QuerySmResp)
 	if err != nil {
 		return err
 	}
@@ -208,7 +211,7 @@ func (e *Encoder) EncodeQuerySmResp(dst []byte, pdu *QuerySmRespPDU) error {
 
 // EncodeSubmitSm encodes a submit_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeSubmitSm(dst []byte, pdu *SubmitSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, SubmitSm)
 	if err != nil {
 		return err
 	}
@@ -239,7 +242,7 @@ func (e *Encoder) EncodeSubmitSm(dst []byte, pdu *SubmitSmPDU) error {
 
 // EncodeSubmitSmResp encodes a submit_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeSubmitSmResp(dst []byte, pdu *SubmitSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, SubmitSmResp)
 	if err != nil {
 		return err
 	}
@@ -255,7 +258,7 @@ func (e *Encoder) EncodeSubmitSmResp(dst []byte, pdu *SubmitSmRespPDU) error {
 
 // EncodeDeliverSm encodes a deliver_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeDeliverSm(dst []byte, pdu *DeliverSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, DeliverSm)
 	if err != nil {
 		return err
 	}
@@ -286,7 +289,7 @@ func (e *Encoder) EncodeDeliverSm(dst []byte, pdu *DeliverSmPDU) error {
 
 // EncodeDeliverSmResp encodes a deliver_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeDeliverSmResp(dst []byte, pdu *DeliverSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, DeliverSmResp)
 	if err != nil {
 		return err
 	}
@@ -302,7 +305,7 @@ func (e *Encoder) EncodeDeliverSmResp(dst []byte, pdu *DeliverSmRespPDU) error {
 
 // EncodeUnbind encodes a unbind PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeUnbind(dst []byte, pdu *UnbindPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, Unbind)
 	if err != nil {
 		return err
 	}
@@ -314,7 +317,7 @@ func (e *Encoder) EncodeUnbind(dst []byte, pdu *UnbindPDU) error {
 
 // EncodeUnbindResp encodes a unbind_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeUnbindResp(dst []byte, pdu *UnbindRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, UnbindResp)
 	if err != nil {
 		return err
 	}
@@ -326,7 +329,7 @@ func (e *Encoder) EncodeUnbindResp(dst []byte, pdu *UnbindRespPDU) error {
 
 // EncodeReplaceSm encodes a replace_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeReplaceSm(dst []byte, pdu *ReplaceSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, ReplaceSm)
 	if err != nil {
 		return err
 	}
@@ -349,7 +352,7 @@ func (e *Encoder) EncodeReplaceSm(dst []byte, pdu *ReplaceSmPDU) error {
 
 // EncodeReplaceSmResp encodes a replace_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeReplaceSmResp(dst []byte, pdu *ReplaceSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, ReplaceSmResp)
 	if err != nil {
 		return err
 	}
@@ -361,7 +364,7 @@ func (e *Encoder) EncodeReplaceSmResp(dst []byte, pdu *ReplaceSmRespPDU) error {
 
 // EncodeCancelSm encodes a cancel_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeCancelSm(dst []byte, pdu *CancelSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, CancelSm)
 	if err != nil {
 		return err
 	}
@@ -382,7 +385,7 @@ func (e *Encoder) EncodeCancelSm(dst []byte, pdu *CancelSmPDU) error {
 
 // EncodeCancelSmResp encodes a cancel_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeCancelSmResp(dst []byte, pdu *CancelSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, CancelSmResp)
 	if err != nil {
 		return err
 	}
@@ -394,7 +397,7 @@ func (e *Encoder) EncodeCancelSmResp(dst []byte, pdu *CancelSmRespPDU) error {
 
 // EncodeBindTransceiver encodes a bind_transceiver PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindTransceiver(dst []byte, pdu *BindTransceiverPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindTransceiver)
 	if err != nil {
 		return err
 	}
@@ -414,7 +417,7 @@ func (e *Encoder) EncodeBindTransceiver(dst []byte, pdu *BindTransceiverPDU) err
 
 // EncodeBindTransceiverResp encodes a bind_transceiver_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBindTransceiverResp(dst []byte, pdu *BindTransceiverRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BindTransceiverResp)
 	if err != nil {
 		return err
 	}
@@ -430,7 +433,7 @@ func (e *Encoder) EncodeBindTransceiverResp(dst []byte, pdu *BindTransceiverResp
 
 // EncodeOutbind encodes a outbind PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeOutbind(dst []byte, pdu *OutbindPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, Outbind)
 	if err != nil {
 		return err
 	}
@@ -445,7 +448,7 @@ func (e *Encoder) EncodeOutbind(dst []byte, pdu *OutbindPDU) error {
 
 // EncodeEnquireLink encodes a enquire_link PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeEnquireLink(dst []byte, pdu *EnquireLinkPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, EnquireLink)
 	if err != nil {
 		return err
 	}
@@ -457,7 +460,7 @@ func (e *Encoder) EncodeEnquireLink(dst []byte, pdu *EnquireLinkPDU) error {
 
 // EncodeEnquireLinkResp encodes a enquire_link_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeEnquireLinkResp(dst []byte, pdu *EnquireLinkRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, EnquireLinkResp)
 	if err != nil {
 		return err
 	}
@@ -469,7 +472,7 @@ func (e *Encoder) EncodeEnquireLinkResp(dst []byte, pdu *EnquireLinkRespPDU) err
 
 // EncodeSubmitMulti encodes a submit_multi PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeSubmitMulti(dst []byte, pdu *SubmitMultiPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, SubmitMulti)
 	if err != nil {
 		return err
 	}
@@ -491,7 +494,7 @@ func (e *Encoder) EncodeSubmitMulti(dst []byte, pdu *SubmitMultiPDU) error {
 		case DestFlagDistList:
 			dst = e.putString(dst, d.DlName)
 		default:
-			return fmt.Errorf("smpp: invalid dest_flag %d", d.DestFlag)
+			return fmt.Errorf("smpp: unexpected dest_flag %d", d.DestFlag)
 		}
 	}
 
@@ -514,7 +517,7 @@ func (e *Encoder) EncodeSubmitMulti(dst []byte, pdu *SubmitMultiPDU) error {
 
 // EncodeSubmitMultiResp encodes a submit_multi_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeSubmitMultiResp(dst []byte, pdu *SubmitMultiRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, SubmitMultiResp)
 	if err != nil {
 		return err
 	}
@@ -538,7 +541,7 @@ func (e *Encoder) EncodeSubmitMultiResp(dst []byte, pdu *SubmitMultiRespPDU) err
 
 // EncodeAlertNotification encodes a alert_notification PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeAlertNotification(dst []byte, pdu *AlertNotificationPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, AlertNotification)
 	if err != nil {
 		return err
 	}
@@ -557,7 +560,7 @@ func (e *Encoder) EncodeAlertNotification(dst []byte, pdu *AlertNotificationPDU)
 
 // EncodeDataSm encodes a data_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeDataSm(dst []byte, pdu *DataSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, DataSm)
 	if err != nil {
 		return err
 	}
@@ -580,7 +583,7 @@ func (e *Encoder) EncodeDataSm(dst []byte, pdu *DataSmPDU) error {
 
 // EncodeDataSmResp encodes a data_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeDataSmResp(dst []byte, pdu *DataSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, DataSmResp)
 	if err != nil {
 		return err
 	}
@@ -596,7 +599,7 @@ func (e *Encoder) EncodeDataSmResp(dst []byte, pdu *DataSmRespPDU) error {
 
 // EncodeBroadcastSm encodes a broadcast_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBroadcastSm(dst []byte, pdu *BroadcastSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BroadcastSm)
 	if err != nil {
 		return err
 	}
@@ -620,7 +623,7 @@ func (e *Encoder) EncodeBroadcastSm(dst []byte, pdu *BroadcastSmPDU) error {
 
 // EncodeBroadcastSmResp encodes a broadcast_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeBroadcastSmResp(dst []byte, pdu *BroadcastSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, BroadcastSmResp)
 	if err != nil {
 		return err
 	}
@@ -636,7 +639,7 @@ func (e *Encoder) EncodeBroadcastSmResp(dst []byte, pdu *BroadcastSmRespPDU) err
 
 // EncodeQueryBroadcastSm encodes a query_broadcast_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeQueryBroadcastSm(dst []byte, pdu *QueryBroadcastSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, QueryBroadcastSm)
 	if err != nil {
 		return err
 	}
@@ -653,7 +656,7 @@ func (e *Encoder) EncodeQueryBroadcastSm(dst []byte, pdu *QueryBroadcastSmPDU) e
 
 // EncodeQueryBroadcastSmResp encodes a query_broadcast_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeQueryBroadcastSmResp(dst []byte, pdu *QueryBroadcastSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, QueryBroadcastSmResp)
 	if err != nil {
 		return err
 	}
@@ -669,7 +672,7 @@ func (e *Encoder) EncodeQueryBroadcastSmResp(dst []byte, pdu *QueryBroadcastSmRe
 
 // EncodeCancelBroadcastSm encodes a cancel_broadcast_sm PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeCancelBroadcastSm(dst []byte, pdu *CancelBroadcastSmPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, CancelBroadcastSm)
 	if err != nil {
 		return err
 	}
@@ -687,7 +690,7 @@ func (e *Encoder) EncodeCancelBroadcastSm(dst []byte, pdu *CancelBroadcastSmPDU)
 
 // EncodeCancelBroadcastSmResp encodes a cancel_broadcast_sm_resp PDU into dst, which must hold the complete frame.
 func (e *Encoder) EncodeCancelBroadcastSmResp(dst []byte, pdu *CancelBroadcastSmRespPDU) error {
-	dst, err := e.init(dst, pdu.Header)
+	dst, err := e.init(dst, pdu.Header, CancelBroadcastSmResp)
 	if err != nil {
 		return err
 	}
