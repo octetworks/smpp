@@ -147,8 +147,8 @@ Zero-copy decoding makes the input buffer part of the decoded body's lifetime.
 4. Return an encoded buffer to its pool only after the writer has finished using it, including any asynchronous send.
 
 A pooled PDU does not need a manual reset before `Decode<Command>`: every decoded field is overwritten, and the optional
-parameter list is truncated with its entries cleared, so slots beyond the decoded count never reference an earlier
-packet. The backing array is kept for reuse.
+parameter list along with the `submit_multi` address lists are truncated with their entries cleared, so slots beyond
+the decoded count never reference an earlier packet. The backing arrays are kept for reuse.
 
 The PDU still borrows the packet it was just decoded from. While a decoded PDU sits in a pool, it keeps that packet
 alive, so either keep the input buffer alive for as long as the PDU is pooled, or zero the PDU before returning it
@@ -183,7 +183,8 @@ bytes and lengths that fit the wire format. Character encoding and message segme
 
 The [codec round-trip suite](codec_e2e_test.go) covers all 33 PDU types across supported versions, populated bodies,
 TLVs and error responses, including error responses that carry vendor TLVs. Additional tests exercise fixed wire
-examples, truncated frames for every PDU type, malformed TLVs and borrowed storage.
+examples, truncated frames for every PDU type, malformed TLVs and borrowed storage, and check that a reused PDU clears
+TLV and address-list slots beyond the decoded count while decoding without allocations.
 
 ```sh
 go test ./...

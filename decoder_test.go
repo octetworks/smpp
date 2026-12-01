@@ -745,6 +745,171 @@ func TestDecodeReusedPDUAllocations(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, float64(0), allocs)
+
+	multiSource := NewSubmitMultiPDU(EsmeROK, 1, SubmitMultiBody{
+		SourceAddr:    "12345",
+		DestAddresses: []DestAddress{{DestFlag: DestFlagSme, DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "79991234567"}},
+		ShortMessage:  []byte("hi"),
+	})
+	multiWire := make([]byte, int(multiSource.Header.CommandLength))
+	require.NoError(t, NewEncoder(V34).EncodeSubmitMulti(multiWire, multiSource))
+
+	var multiHeader Header
+	require.NoError(t, decoder.DecodeHeader(&multiHeader, multiWire))
+
+	var multiDecoded SubmitMultiPDU
+	require.NoError(t, decoder.DecodeSubmitMulti(&multiDecoded, multiHeader, multiWire))
+
+	allocs = testing.AllocsPerRun(100, func() {
+		err = decoder.DecodeSubmitMulti(&multiDecoded, multiHeader, multiWire)
+	})
+	require.NoError(t, err)
+	require.Equal(t, float64(0), allocs)
+
+	multiRespSource := NewSubmitMultiRespPDU(EsmeROK, 1, SubmitMultiRespBody{
+		MessageID:     "id",
+		UnsuccessSmes: []UnsuccessSme{{DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: "79991234567", ErrorStatusCode: 3}},
+	})
+	multiRespWire := make([]byte, int(multiRespSource.Header.CommandLength))
+	require.NoError(t, NewEncoder(V34).EncodeSubmitMultiResp(multiRespWire, multiRespSource))
+
+	var multiRespHeader Header
+	require.NoError(t, decoder.DecodeHeader(&multiRespHeader, multiRespWire))
+
+	var multiRespDecoded SubmitMultiRespPDU
+	require.NoError(t, decoder.DecodeSubmitMultiResp(&multiRespDecoded, multiRespHeader, multiRespWire))
+
+	allocs = testing.AllocsPerRun(100, func() {
+		err = decoder.DecodeSubmitMultiResp(&multiRespDecoded, multiRespHeader, multiRespWire)
+	})
+	require.NoError(t, err)
+	require.Equal(t, float64(0), allocs)
+}
+
+func TestDecodeClearsUnusedDestAddresses(t *testing.T) {
+	decoder := NewDecoder(V34)
+	var decoded SubmitMultiPDU
+
+	destinations := func(count int) []DestAddress {
+		list := make([]DestAddress, count)
+		for i := range list {
+			if i%2 == 0 {
+				list[i] = DestAddress{DestFlag: DestFlagSme, DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: fmt.Sprint(i)}
+			} else {
+				list[i] = DestAddress{DestFlag: DestFlagDistList, DlName: fmt.Sprint(i)}
+			}
+		}
+
+		return list
+	}
+	frame := func(list []DestAddress) (Header, []byte) {
+		t.Helper()
+
+		source := NewSubmitMultiPDU(EsmeROK, 1, SubmitMultiBody{DestAddresses: list})
+		wire := make([]byte, int(source.Header.CommandLength))
+		require.NoError(t, NewEncoder(V34).EncodeSubmitMulti(wire, source))
+
+		var header Header
+		require.NoError(t, decoder.DecodeHeader(&header, wire))
+
+		return header, wire
+	}
+	decode := func(list []DestAddress) {
+		t.Helper()
+
+		header, wire := frame(list)
+		require.NoError(t, decoder.DecodeSubmitMulti(&decoded, header, wire))
+	}
+	requireUnusedCleared := func(length int) {
+		t.Helper()
+
+		list := decoded.Body.DestAddresses
+		require.Len(t, list, length)
+		for i, stale := range list[:cap(list)][length:] {
+			require.Zero(t, stale, "slot %d after %d destinations", length+i, length)
+		}
+	}
+
+	decode(destinations(3))
+	capacity := cap(decoded.Body.DestAddresses)
+	requireUnusedCleared(3)
+
+	decode(destinations(1))
+	require.Equal(t, capacity, cap(decoded.Body.DestAddresses))
+	requireUnusedCleared(1)
+
+	decode(destinations(0))
+	require.Equal(t, capacity, cap(decoded.Body.DestAddresses))
+	requireUnusedCleared(0)
+
+	// A frame that ends inside the destination list must not keep earlier entries.
+	decode(destinations(3))
+	header, wire := frame(destinations(2))
+	truncated := wire[:HeaderLength+8]
+	binary.BigEndian.PutUint32(truncated[:4], uint32(len(truncated)))
+	require.NoError(t, decoder.DecodeHeader(&header, truncated))
+	require.ErrorIs(t, decoder.DecodeSubmitMulti(&decoded, header, truncated), io.ErrUnexpectedEOF)
+	require.Equal(t, 2, len(decoded.Body.DestAddresses))
+	requireUnusedCleared(2)
+}
+
+func TestDecodeClearsUnusedUnsuccessSmes(t *testing.T) {
+	decoder := NewDecoder(V34)
+	var decoded SubmitMultiRespPDU
+
+	smes := func(count int) []UnsuccessSme {
+		list := make([]UnsuccessSme, count)
+		for i := range list {
+			list[i] = UnsuccessSme{DestAddrTon: 1, DestAddrNpi: 2, DestinationAddr: fmt.Sprint(i), ErrorStatusCode: uint32(i) + 1}
+		}
+
+		return list
+	}
+	frame := func(status uint32, list []UnsuccessSme) (Header, []byte) {
+		t.Helper()
+
+		source := NewSubmitMultiRespPDU(status, 1, SubmitMultiRespBody{MessageID: "id", UnsuccessSmes: list})
+		wire := make([]byte, int(source.Header.CommandLength))
+		require.NoError(t, NewEncoder(V34).EncodeSubmitMultiResp(wire, source))
+
+		var header Header
+		require.NoError(t, decoder.DecodeHeader(&header, wire))
+
+		return header, wire
+	}
+	decode := func(status uint32, list []UnsuccessSme) {
+		t.Helper()
+
+		header, wire := frame(status, list)
+		require.NoError(t, decoder.DecodeSubmitMultiResp(&decoded, header, wire))
+	}
+	requireUnusedCleared := func(length int) {
+		t.Helper()
+
+		list := decoded.Body.UnsuccessSmes
+		require.Len(t, list, length)
+		for i, stale := range list[:cap(list)][length:] {
+			require.Zero(t, stale, "slot %d after %d entries", length+i, length)
+		}
+	}
+
+	decode(EsmeROK, smes(3))
+	capacity := cap(decoded.Body.UnsuccessSmes)
+	requireUnusedCleared(3)
+
+	decode(EsmeROK, smes(1))
+	require.Equal(t, capacity, cap(decoded.Body.UnsuccessSmes))
+	requireUnusedCleared(1)
+
+	decode(EsmeROK, smes(0))
+	require.Equal(t, capacity, cap(decoded.Body.UnsuccessSmes))
+	requireUnusedCleared(0)
+
+	// An error response has no unsuccessful list at all.
+	decode(EsmeROK, smes(3))
+	decode(EsmeRSysErr, smes(3))
+	require.Equal(t, capacity, cap(decoded.Body.UnsuccessSmes))
+	requireUnusedCleared(0)
 }
 
 func TestDecodeMalformedBody(t *testing.T) {
