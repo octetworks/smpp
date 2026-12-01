@@ -132,27 +132,27 @@ func (d *Decoder) decodeOptionalParameters(params *OptionalParameters, data []by
 // DecodeHeader reads the first 16 bytes of src into dst; the body need not be
 // present. It only parses the header; the Decode<Command> methods validate the frame.
 func (d *Decoder) DecodeHeader(dst *Header, src []byte) error {
-	commandLength, err := d.uint32(&src)
+	length, err := d.uint32(&src)
 	if err != nil {
 		return err
 	}
-	commandID, err := d.uint32(&src)
+	id, err := d.uint32(&src)
 	if err != nil {
 		return err
 	}
-	commandStatus, err := d.uint32(&src)
+	status, err := d.uint32(&src)
 	if err != nil {
 		return err
 	}
-	sequenceNumber, err := d.uint32(&src)
+	sequence, err := d.uint32(&src)
 	if err != nil {
 		return err
 	}
 
-	dst.CommandLength = commandLength
-	dst.CommandID = commandID
-	dst.CommandStatus = commandStatus
-	dst.SequenceNumber = sequenceNumber
+	dst.CommandLength = length
+	dst.CommandID = id
+	dst.CommandStatus = status
+	dst.SequenceNumber = sequence
 
 	return nil
 }
